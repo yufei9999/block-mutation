@@ -173,7 +173,7 @@ button:active{transform:translateY(1px)}
   <div class="screen">
     <div class="eyebrow">ROGUELIKE × LINE CLEAR</div>
     <h1>方块突变</h1>
-    <p>消除行数，三选一获得突变。<br>每 10 行腐蚀行上升，每 12 行棋盘变异：<br>窄墙封路、迷雾遮底、钉板顶升、流沙填隙。<br>活得更久，凑出你的专属构筑。</p>
+    <p>消除行数，三选一获得突变。<br>每 10 行腐蚀行上升；打击（消行）直接积攒棋盘变异：<br>窄墙封路、迷雾遮底、钉板顶升、流沙填隙。<br>活得更久，凑出你的专属构筑。</p>
     <div class="start-stats">
       <div>今日种子<b id="startSeed">—</b></div>
       <div>本地最佳<b id="startBest">0</b></div>
@@ -260,11 +260,11 @@ const BOARD_MUTS=[
 
 /* ================= 关卡参数管道 ================= */
 const LEVELS=[
-  {name:'热身',    goal:{type:'lines',value:8},   gravity:900, garbageEvery:Infinity, mutEvery:Infinity, mutPool:[],                                  prefill:0},
-  {name:'腐蚀初现',goal:{type:'score',value:2500}, gravity:780, garbageEvery:14,       mutEvery:Infinity, mutPool:[],                                  prefill:0},
-  {name:'温和变异',goal:{type:'lines',value:15},  gravity:680, garbageEvery:12,       mutEvery:10,       mutPool:['slow','sand'],                     prefill:0},
-  {name:'敌意棋盘',goal:{type:'lines',value:16},  gravity:600, garbageEvery:10,       mutEvery:10,       mutPool:['wall','fog','pins'],               prefill:0},
-  {name:'预填之地',goal:{type:'score',value:4500},gravity:520, garbageEvery:9,        mutEvery:9,        mutPool:['wall','fog','pins','sand','slow'], prefill:2},
+  {name:'热身',    goal:{type:'lines',value:8},   gravity:900, garbageEvery:Infinity, mutClears:Infinity, mutPool:[],                                  prefill:0},
+  {name:'腐蚀初现',goal:{type:'score',value:2500}, gravity:780, garbageEvery:14,       mutClears:Infinity, mutPool:[],                                  prefill:0},
+  {name:'温和变异',goal:{type:'lines',value:15},  gravity:680, garbageEvery:12,       mutClears:3,        mutPool:['slow','sand'],                     prefill:0},
+  {name:'敌意棋盘',goal:{type:'lines',value:16},  gravity:600, garbageEvery:10,       mutClears:3,        mutPool:['wall','fog','pins'],               prefill:0},
+  {name:'预填之地',goal:{type:'score',value:3000},gravity:520, garbageEvery:12,       mutClears:1,        mutPool:['wall','fog','sand','slow'],        prefill:1},
 ];
 
 let cell=28, dpr=1;
@@ -347,7 +347,7 @@ function newGame(newSeed){
   G={board:Array.from({length:ROWS},()=>Array(COLS).fill(null)),
     current:null,queue:[],bag:[],hold:null,holdCharges:1,
     score:0,lines:0,level:1,pieces:0,combo:0,maxCombo:0,b2b:false,
-    nextUpgrade:8,nextGarbage:10,nextMut:12,boardMut:null,mutCount:0,repairMeter:0,lockResets:0,piecesSinceI:0,
+    nextUpgrade:8,nextGarbage:10,nextMut:5,clearCount:0,boardMut:null,mutCount:0,repairMeter:0,lockResets:0,piecesSinceI:0,
     upLevels:{},mods:defaultMods(),
     pendingUpgrades:0,clearRows:[],over:false};
   garbageDue=0;mutDue=0;particles=[];floats=[];shake=0;
@@ -429,10 +429,16 @@ function lockPiece(){
   if(above){endGame();return;}
   if(G.boardMut&&G.boardMut.id==='sand')settleColumns();
   const full=[];
-  for(let y=0;y<ROWS;y++)if(G.board[y].every(Boolean))full.push(y);
+  // 窄墙激活时，墙列视作已填充，其余列满即可消行
+  const wallCol=(G.boardMut&&G.boardMut.id==='wall')?G.boardMut.col:-1;
+  for(let y=0;y<ROWS;y++){
+    let isFull=true;
+    for(let x=0;x<COLS;x++){if(x!==wallCol&&!G.board[y][x]){isFull=false;break;}}
+    if(isFull)full.push(y);
+  }
   if(full.length){
     G.clearRows=full;clearAcc=0;phase='clear';SFX.clear(full.length);
-    full.forEach(y=>{for(let x=0;x<COLS;x++)spawnParticle(x+.5,y+.5,COLORS[G.board[y][x]]);});
+    full.forEach(y=>{for(let x=0;x<COLS;x++)spawnParticle(x+.5,y+.5,COLORS[G.board[y][x]]||'#3ba17c');});
   }else{
     G.combo=0;spawn();
   }
@@ -458,7 +464,10 @@ function finishClear(){
   }
   while(G.lines>=G.nextUpgrade){G.pendingUpgrades++;G.nextUpgrade+=8;}
   while(G.lines>=G.nextGarbage){garbageDue++;G.nextGarbage+=(G.cfg?G.cfg.garbageEvery:10);}
-  while(G.lines>=G.nextMut){mutDue++;G.nextMut+=(G.cfg?G.cfg.mutEvery:12);}
+  if(G.clearRows.length>0){
+    G.clearCount++;
+    if(G.clearCount>=G.nextMut){mutDue++;G.clearCount=0;}
+  }
   // 底部修复（未获得该突变时不累计、不触发）
   if(G.mods.repairLevel>0){
     G.repairMeter+=n;
@@ -492,7 +501,7 @@ function prefillRows(n){
 }
 function applyLevelConfig(cfg){
   G.cfg=cfg;G.goal={...cfg.goal};
-  G.nextGarbage=cfg.garbageEvery;G.nextMut=cfg.mutEvery;
+  G.nextGarbage=cfg.garbageEvery;G.nextMut=cfg.mutClears;G.clearCount=0;
   if(cfg.prefill)prefillRows(cfg.prefill);
   $('goalBar').classList.remove('hidden');
   updateHUD();
@@ -873,7 +882,7 @@ let lastHUD='';
 function updateHUD(){
   if(!G)return;
   const fin=isFinite(G.nextMut);
-  const rem=fin?Math.max(0,G.nextMut-G.lines):0;
+  const rem=fin?Math.max(0,G.nextMut-G.clearCount):0;
   const prog=G.goal?(G.goal.type==='lines'?G.lines:G.score):0;
   const key=[G.score,G.lines,G.level,best,G.combo,G.mods.shield,G.nextGarbage,G.boardMut?G.boardMut.id+(G.boardMut.col||''):'-',rem,prog].join('|');
   if(key===lastHUD)return;lastHUD=key;
@@ -887,9 +896,9 @@ function updateHUD(){
     const info=BOARD_MUTS.find(m=>m.id===bm.id);
     const color=bm.id==='sand'||bm.id==='slow'?'var(--accent)':'var(--warn)';
     const side=bm.id==='wall'?(bm.col===0?'左侧':'右侧')+' · ':'';
-    $('mutState').innerHTML=`<b style="color:${color}">${side}${info.name}</b> · 剩 ${rem} 行`;
+    $('mutState').innerHTML=`<b style="color:${color}">${side}${info.name}</b> · 剩 ${rem} 次`;
   }else{
-    $('mutState').innerHTML=fin?`${rem} 行后变异`:'<span style="color:var(--faint)">本关无变异</span>';
+    $('mutState').innerHTML=fin?`${rem} 次打击后变异`:'<span style="color:var(--faint)">本关无变异</span>';
   }
   if(G.goal){
     $('goalText').textContent=G.goal.type==='lines'?`目标 · 消 ${G.goal.value} 行`:`目标 · 达 ${G.goal.value.toLocaleString()} 分`;
