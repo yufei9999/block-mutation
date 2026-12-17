@@ -138,6 +138,7 @@ button:active{transform:translateY(1px)}
         <div><b id="garbageIn">10</b> 行后上升</div>
         <div>护盾 <span id="shieldCount">0</span> 层</div>
       </section>
+      <section class="panel pressure"><h3>棋盘变异</h3><div id="mutState">—</div></section>
       <section class="panel" id="buildPanel"><h3>已获得突变</h3><div id="buildList"><div class="build-empty">每 8 行选择一次强化<br>构筑你的消行规则</div></div></section>
     </aside>
   </main>
@@ -159,7 +160,7 @@ button:active{transform:translateY(1px)}
   <div class="screen">
     <div class="eyebrow">ROGUELIKE × LINE CLEAR</div>
     <h1>方块突变</h1>
-    <p>消除行数，三选一获得突变。<br>每 10 行，腐蚀行会从底部上升。<br>活得更久，凑出你的专属构筑。</p>
+    <p>消除行数，三选一获得突变。<br>每 10 行腐蚀行上升，每 12 行棋盘变异：<br>窄墙封路、迷雾遮底、钉板顶升、流沙填隙。<br>活得更久，凑出你的专属构筑。</p>
     <div class="start-stats">
       <div>今日种子<b id="startSeed">—</b></div>
       <div>本地最佳<b id="startBest">0</b></div>
@@ -232,6 +233,15 @@ const SHAPES={
 };
 const TYPES=Object.keys(SHAPES);
 
+/* 棋盘变异事件：每 12 行触发一次，改变棋盘本身而非方块 */
+const BOARD_MUTS=[
+  {id:'wall',name:'窄墙',bad:true},
+  {id:'fog',name:'迷雾',bad:true},
+  {id:'pins',name:'钉板',bad:true},
+  {id:'sand',name:'流沙',bad:false},
+  {id:'slow',name:'时滞',bad:false},
+];
+
 let cell=28, dpr=1;
 function resize(){
   const w=$('boardCol').clientWidth-4, h=$('boardCol').clientHeight-4;
@@ -262,6 +272,7 @@ const SFX={
   clear:n=>{[440,554,659,880].slice(0,n+1).forEach((f,i)=>setTimeout(()=>tone(f,.12,'triangle',.05),i*45));},
   upgrade:()=>[392,523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,.16,'sine',.05),i*70)),
   shield:()=>tone(260,.18,'sine',.06,180), over:()=>tone(220,.5,'sawtooth',.05,-150),
+  mut:()=>{tone(180,.22,'square',.04,-80);setTimeout(()=>tone(90,.25,'sine',.05),110);},
 };
 
 /* ================= 突变 ================= */
@@ -295,7 +306,7 @@ const UPGRADES=[
 ];
 
 /* ================= 游戏状态 ================= */
-let G=null, phase='menu', lastT=0, dropAcc=0, lockAcc=0, clearAcc=0, garbageDue=0;
+let G=null, phase='menu', lastT=0, dropAcc=0, lockAcc=0, clearAcc=0, garbageDue=0, mutDue=0;
 let particles=[], floats=[], shake=0, toastTimer=0;
 function readBest(key){try{return Number(localStorage.getItem(key)||0);}catch(e){return 0;}}
 function writeBest(key,val){try{localStorage.setItem(key,val);}catch(e){}}
@@ -311,10 +322,10 @@ function newGame(newSeed){
   G={board:Array.from({length:ROWS},()=>Array(COLS).fill(null)),
     current:null,queue:[],bag:[],hold:null,holdCharges:1,
     score:0,lines:0,level:1,pieces:0,combo:0,maxCombo:0,b2b:false,
-    nextUpgrade:8,nextGarbage:10,repairMeter:0,lockResets:0,piecesSinceI:0,
+    nextUpgrade:8,nextGarbage:10,nextMut:12,boardMut:null,mutCount:0,repairMeter:0,lockResets:0,piecesSinceI:0,
     upLevels:{},mods:defaultMods(),
     pendingUpgrades:0,clearRows:[],over:false};
-  garbageDue=0;particles=[];floats=[];shake=0;
+  garbageDue=0;mutDue=0;particles=[];floats=[];shake=0;
   fillQueue();spawn();updateHUD();updateBuild();
 }
 
@@ -346,6 +357,7 @@ function collides(m,px,py){
   for(let y=0;y<m.length;y++)for(let x=0;x<m[y].length;x++)if(m[y][x]){
     const bx=px+x,by=py+y;
     if(bx<0||bx>=COLS||by>=ROWS)return true;
+    if(G.boardMut&&G.boardMut.id==='wall'&&bx===G.boardMut.col)return true;
     if(by>=0&&G.board[by][bx])return true;
   }
   return false;
@@ -390,6 +402,7 @@ function lockPiece(){
     if(by<0)above=true;else G.board[by][bx]=p.type;}}));
   G.pieces++;G.current=null;
   if(above){endGame();return;}
+  if(G.boardMut&&G.boardMut.id==='sand')settleColumns();
   const full=[];
   for(let y=0;y<ROWS;y++)if(G.board[y].every(Boolean))full.push(y);
   if(full.length){
@@ -420,6 +433,7 @@ function finishClear(){
   }
   while(G.lines>=G.nextUpgrade){G.pendingUpgrades++;G.nextUpgrade+=8;}
   while(G.lines>=G.nextGarbage){garbageDue++;G.nextGarbage+=10;}
+  while(G.lines>=G.nextMut){mutDue++;G.nextMut+=12;}
   // 底部修复（未获得该突变时不累计、不触发）
   if(G.mods.repairLevel>0){
     G.repairMeter+=n;
@@ -438,6 +452,10 @@ function afterSequence(){
   if(garbageDue>0){
     const count=garbageDue;garbageDue=0;
     for(let i=0;i<count;i++)riseGarbage();
+  }
+  if(mutDue>0&&phase!=='over'){
+    const count=mutDue;mutDue=0;
+    for(let i=0;i<count;i++)triggerBoardMutation();
   }
   if(phase==='over')return;
   if(!G.current)spawn();
@@ -461,6 +479,65 @@ function removeBottomRows(g,n){
   for(let i=0;i<n;i++){g.board.pop();g.board.unshift(Array(COLS).fill(null));}
   if(g.current){ // 紧急维修在升级界面执行，当前块为空；保留通用性
   }
+}
+
+/* ================= 棋盘变异事件 ================= */
+function settleColumns(){
+  for(let x=0;x<COLS;x++){
+    let write=ROWS-1;
+    for(let y=ROWS-1;y>=0;y--){
+      if(G.board[y][x]){
+        if(write!==y){G.board[write][x]=G.board[y][x];G.board[y][x]=null;}
+        write--;
+      }
+    }
+  }
+}
+function triggerBoardMutation(forceId,forceCol){
+  const prev=G.boardMut;
+  let pool=BOARD_MUTS.filter(m=>!prev||m.id!==prev.id);
+  if(forceId)pool=BOARD_MUTS.filter(m=>m.id===forceId);
+  const m=pool[Math.floor(eventRng()*pool.length)];
+  if(!m)return;
+  G.boardMut=null;G.mutCount++;
+  if(m.id==='wall'){
+    G.boardMut={id:'wall',col:forceCol!==undefined?forceCol:(eventRng()<.5?0:COLS-1)};
+    nudgeFromWall();
+  }else if(m.id==='pins'){
+    pinRise();
+  }else{
+    G.boardMut={id:m.id,rows:3};
+  }
+  floats.push({text:m.name,x:5,y:6,life:1.7,color:m.bad?'#f4b860':'#c7f36b'});
+  toast(`棋盘变异 · ${m.name}`);
+  SFX.mut();
+  updateHUD();
+}
+function nudgeFromWall(){
+  const p=G.current;
+  if(!p||!G.boardMut||G.boardMut.id!=='wall')return;
+  const col=G.boardMut.col;
+  let guard=0;
+  while(guard++<COLS*2){
+    let overlap=false;
+    p.m.forEach((row,y)=>row.forEach((v,x)=>{if(v&&p.x+x===col)overlap=true;}));
+    if(!overlap)return;
+    const dir=col===0?1:-1;
+    if(!collides(p.m,p.x+dir,p.y)){p.x+=dir;continue;}
+    if(!collides(p.m,p.x-dir,p.y)){p.x-=dir;continue;}
+    if(p.y>0&&!collides(p.m,p.x,p.y-1)){p.y--;continue;}
+    return;
+  }
+}
+function pinRise(){
+  if(G.board[0].some(Boolean)){toast('钉板无处上升，被顶部吸收');return;}
+  G.board.shift();
+  const holes=new Set();
+  while(holes.size<2)holes.add(Math.floor(eventRng()*COLS));
+  const row=Array(COLS).fill('G');
+  holes.forEach(h=>row[h]=null);
+  G.board.push(row);
+  shake=Math.max(shake,7);SFX.drop();
 }
 
 function endGame(){
@@ -579,7 +656,10 @@ function resumeGame(){if(phase!=='pause')return;phase='play';$('pauseOverlay').c
 function togglePause(){if(phase==='play')pauseGame();else if(phase==='pause')resumeGame();}
 
 /* ================= 更新 ================= */
-function gravityInterval(){return Math.max(65,850*Math.pow(.82,G.level-1)*G.mods.gravityMul);}
+function gravityInterval(){
+  const slow=(G.boardMut&&G.boardMut.id==='slow')?1.6:1;
+  return Math.max(65,850*Math.pow(.82,G.level-1)*G.mods.gravityMul)*slow;
+}
 function update(dt){
   if(!G)return;
   updateParticles(dt);
@@ -637,6 +717,15 @@ function draw(){
   ctx.strokeStyle='#16212c';ctx.lineWidth=1;
   for(let x=1;x<COLS;x++){ctx.beginPath();ctx.moveTo(x*cell+.5,0);ctx.lineTo(x*cell+.5,h);ctx.stroke();}
   for(let y=1;y<ROWS;y++){ctx.beginPath();ctx.moveTo(0,y*cell+.5);ctx.lineTo(w,y*cell+.5);ctx.stroke();}
+  if(G&&G.boardMut&&G.boardMut.id==='wall'){
+    const wx=G.boardMut.col*cell;
+    ctx.fillStyle='#101820';ctx.fillRect(wx,0,cell,h);
+    ctx.strokeStyle='rgba(244,184,96,.4)';ctx.lineWidth=1;
+    for(let yy=-cell;yy<h;yy+=Math.max(6,cell*.45)){
+      ctx.beginPath();ctx.moveTo(wx+1,yy);ctx.lineTo(wx+cell-1,yy+cell*.4);ctx.stroke();
+    }
+    ctx.fillStyle='rgba(244,184,96,.6)';ctx.fillRect(wx,0,2,h);ctx.fillRect(wx+cell-2,0,2,h);
+  }
   if(G){
     for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(G.board[y][x]){
       const flashing=G.clearRows.includes(y);
@@ -654,6 +743,12 @@ function draw(){
       ctx.font=`800 ${Math.round(cell*.72)}px -apple-system,sans-serif`;ctx.textAlign='center';
       ctx.fillText(f.text,f.x*cell,f.y*cell);}
     ctx.globalAlpha=1;ctx.textAlign='left';
+    if(G.boardMut&&G.boardMut.id==='fog'){
+      const fy=(ROWS-G.boardMut.rows)*cell;
+      const grad=ctx.createLinearGradient(0,fy-cell*.8,0,h);
+      grad.addColorStop(0,'rgba(10,14,19,0)');grad.addColorStop(1,'rgba(10,14,19,.95)');
+      ctx.fillStyle=grad;ctx.fillRect(0,fy-cell*.8,w,h-fy+cell*.8);
+    }
   }
   ctx.restore();
 }
@@ -682,13 +777,23 @@ function drawNext(){
 let lastHUD='';
 function updateHUD(){
   if(!G)return;
-  const key=[G.score,G.lines,G.level,best,G.combo,G.mods.shield,G.nextGarbage].join('|');
+  const rem=Math.max(0,G.nextMut-G.lines);
+  const key=[G.score,G.lines,G.level,best,G.combo,G.mods.shield,G.nextGarbage,G.boardMut?G.boardMut.id+(G.boardMut.col||''):'-',rem].join('|');
   if(key===lastHUD)return;lastHUD=key;
   $('score').textContent=G.score.toLocaleString();
   $('lines').textContent=G.lines;$('level').textContent=G.level;$('best').textContent=best.toLocaleString();
   $('comboTag').textContent=G.combo>=2?`${G.combo} 连击`:'';
   $('shieldCount').textContent=G.mods.shield;
   $('garbageIn').textContent=Math.max(0,G.nextGarbage-G.lines);
+  const bm=G.boardMut;
+  if(bm){
+    const info=BOARD_MUTS.find(m=>m.id===bm.id);
+    const color=bm.id==='sand'||bm.id==='slow'?'var(--accent)':'var(--warn)';
+    const side=bm.id==='wall'?(bm.col===0?'左侧':'右侧')+' · ':'';
+    $('mutState').innerHTML=`<b style="color:${color}">${side}${info.name}</b> · 剩 ${rem} 行`;
+  }else{
+    $('mutState').innerHTML=`${rem} 行后变异`;
+  }
   $('seedLabel').textContent='#'+seed;$('startSeed').textContent='#'+seed;$('startBest').textContent=best.toLocaleString();
 }
 
