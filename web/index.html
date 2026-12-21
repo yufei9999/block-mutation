@@ -32,7 +32,8 @@ button:active{transform:translateY(1px)}
 #comboTag{color:var(--accent);font-size:11px;font-weight:700;margin-left:6px}
 .play{flex:1;min-height:0;display:flex;justify-content:center;gap:12px}
 #boardCol{flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:center}
-#board{display:block;background:#0d141c;border:1px solid #2b3b4a;border-radius:8px;box-shadow:0 12px 40px #0005}
+#board{display:block;background:#0d141c;border:1px solid #2b3b4a;border-radius:8px;box-shadow:0 12px 40px #0005;
+  touch-action:none;user-select:none;-webkit-user-select:none}
 .side{width:108px;height:100%;display:flex;flex-direction:column;gap:9px;min-height:0}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:8px}
 .panel h3{margin:0 0 6px;font-size:10px;font-weight:700;color:var(--faint);letter-spacing:1.5px}
@@ -164,7 +165,7 @@ button:active{transform:translateY(1px)}
     <button class="ctrl" data-act="down">↓<small>软降</small></button>
     <button class="ctrl primary" data-act="drop">⤓<small>硬降</small></button>
   </div>
-  <div class="keyhint">← → 移动 · ↑ 旋转 · Z 反转 · ↓ 软降 · 空格硬降 · C 持有 · P 暂停</div>
+  <div class="keyhint">← → 移动 · ↑ 旋转 · ↓ 软降 · 空格硬降 · C 持有 · 触屏：点方块变形 / 下滑硬降</div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -181,7 +182,8 @@ button:active{transform:translateY(1px)}
     <div class="how">
       <b>← →</b> 移动 · <b>↑</b> 旋转 · <b>空格</b> 硬降<br>
       <b>C</b> 持有方块 · <b>Z</b> 反向旋转<br>
-      手机可使用屏幕下方按钮，支持按住左右移动
+      手机：<b>点方块</b>变形 · <b>从上往下滑</b>快速下落<br>
+      也可用屏幕下方按钮，支持按住左右移动
     </div>
     <div class="lvrow" id="lvRow"></div>
     <p class="lvhint">示范关卡 1–5 · 通关解锁下一关</p>
@@ -790,6 +792,42 @@ document.querySelectorAll('.ctrl').forEach(btn=>{
   const up=()=>{if(act==='left')releaseDir(-1);if(act==='right')releaseDir(1);if(act==='down')keys.down=false;};
   btn.addEventListener('pointerup',up);btn.addEventListener('pointercancel',up);
 });
+
+/* 触屏手势：点方块直接变形，从上往下滑快速下落 */
+(function(){
+  const cv=$('board');
+  let sx=0,sy=0,st=0,down=false,fired=false;
+  const hitPiece=(px,py)=>{
+    const p=G&&G.current;if(!p)return false;
+    const gx=px/cell,gy=py/cell;
+    let x0=COLS,x1=-1,y0=ROWS,y1=-1;
+    for(let y=0;y<p.m.length;y++)for(let x=0;x<p.m[y].length;x++)if(p.m[y][x]){
+      x0=Math.min(x0,p.x+x);x1=Math.max(x1,p.x+x);
+      y0=Math.min(y0,p.y+y);y1=Math.max(y1,p.y+y);
+    }
+    return x1>=0&&gx>=x0&&gx<x1+1&&gy>=y0&&gy<y1+1;
+  };
+  cv.addEventListener('pointerdown',e=>{
+    if(!G||phase!=='play')return;
+    down=true;fired=false;sx=e.clientX;sy=e.clientY;st=performance.now();
+    try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  });
+  cv.addEventListener('pointermove',e=>{
+    if(!down||fired)return;
+    const dx=e.clientX-sx,dy=e.clientY-sy;
+    if(dy>Math.max(18,cell*.9)&&Math.abs(dy)>Math.abs(dx)*1.2){
+      fired=true;initAudio();hardDrop();
+    }
+  });
+  cv.addEventListener('pointerup',e=>{
+    if(!down)return;down=false;
+    if(fired||performance.now()-st>650)return;
+    if(Math.hypot(e.clientX-sx,e.clientY-sy)>18)return;
+    const r=cv.getBoundingClientRect();
+    if(hitPiece(e.clientX-r.left,e.clientY-r.top)){initAudio();rotate(1);}
+  });
+  cv.addEventListener('pointercancel',()=>{down=false;fired=false;});
+})();
 $('pauseBtn').onclick=()=>togglePause();
 $('soundBtn').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'♪':'×';$('soundBtn').style.color=soundOn?'':'var(--danger)';};
 $('startBtn').onclick=()=>startGame();
