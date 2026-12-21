@@ -165,7 +165,7 @@ button:active{transform:translateY(1px)}
     <button class="ctrl" data-act="down">↓<small>软降</small></button>
     <button class="ctrl primary" data-act="drop">⤓<small>硬降</small></button>
   </div>
-  <div class="keyhint">← → 移动 · ↑ 旋转 · ↓ 软降 · 空格硬降 · C 持有 · 触屏：点方块变形 / 下滑硬降</div>
+  <div class="keyhint">← → 移动 · ↑ 旋转 · ↓ 软降 · 空格硬降 · C 持有 · 触屏：点方块变形 / 左右滑移动 / 下滑硬降</div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -182,7 +182,7 @@ button:active{transform:translateY(1px)}
     <div class="how">
       <b>← →</b> 移动 · <b>↑</b> 旋转 · <b>空格</b> 硬降<br>
       <b>C</b> 持有方块 · <b>Z</b> 反向旋转<br>
-      手机：<b>点方块</b>变形 · <b>从上往下滑</b>快速下落<br>
+      手机：<b>点方块</b>变形 · <b>左右滑</b>移动 · <b>下滑</b>快速下落<br>
       也可用屏幕下方按钮，支持按住左右移动
     </div>
     <div class="lvrow" id="lvRow"></div>
@@ -793,10 +793,10 @@ document.querySelectorAll('.ctrl').forEach(btn=>{
   btn.addEventListener('pointerup',up);btn.addEventListener('pointercancel',up);
 });
 
-/* 触屏手势：点方块直接变形，从上往下滑快速下落 */
+/* 触屏手势：点方块直接变形，左右滑移动方块，从上往下滑快速下落 */
 (function(){
   const cv=$('board');
-  let sx=0,sy=0,st=0,down=false,fired=false;
+  let sx=0,sy=0,st=0,down=false,fired=false,moved=false;
   const hitPiece=(px,py)=>{
     const p=G&&G.current;if(!p)return false;
     const gx=px/cell,gy=py/cell;
@@ -809,24 +809,36 @@ document.querySelectorAll('.ctrl').forEach(btn=>{
   };
   cv.addEventListener('pointerdown',e=>{
     if(!G||phase!=='play')return;
-    down=true;fired=false;sx=e.clientX;sy=e.clientY;st=performance.now();
+    down=true;fired=false;moved=false;sx=e.clientX;sy=e.clientY;st=performance.now();
     try{cv.setPointerCapture(e.pointerId);}catch(_){}
   });
   cv.addEventListener('pointermove',e=>{
     if(!down||fired)return;
     const dx=e.clientX-sx,dy=e.clientY-sy;
+    // 竖向为主且下滑够远：快速下落
     if(dy>Math.max(18,cell*.9)&&Math.abs(dy)>Math.abs(dx)*1.2){
-      fired=true;initAudio();hardDrop();
+      fired=true;initAudio();hardDrop();return;
+    }
+    // 横向为主：每滑过约一格宽度移动一格，可连续拖拽
+    const step=Math.max(16,cell*.8);
+    if(Math.abs(dx)>step&&Math.abs(dx)>Math.abs(dy)*1.2){
+      const dir=dx>0?1:-1;
+      let n=Math.round(Math.abs(dx)/step),ok=false;
+      for(let i=0;i<n;i++){
+        if(move(dir,0)){ok=true;SFX.move();}else break;
+      }
+      sx+=dir*n*step;moved=true;
+      if(ok)initAudio();
     }
   });
   cv.addEventListener('pointerup',e=>{
     if(!down)return;down=false;
-    if(fired||performance.now()-st>650)return;
+    if(fired||moved||performance.now()-st>650)return;
     if(Math.hypot(e.clientX-sx,e.clientY-sy)>18)return;
     const r=cv.getBoundingClientRect();
     if(hitPiece(e.clientX-r.left,e.clientY-r.top)){initAudio();rotate(1);}
   });
-  cv.addEventListener('pointercancel',()=>{down=false;fired=false;});
+  cv.addEventListener('pointercancel',()=>{down=false;fired=false;moved=false;});
 })();
 $('pauseBtn').onclick=()=>togglePause();
 $('soundBtn').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'♪':'×';$('soundBtn').style.color=soundOn?'':'var(--danger)';};
