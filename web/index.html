@@ -185,6 +185,8 @@ button:active{transform:translateY(1px)}
     </div>
     <div class="lvrow" id="lvRow"></div>
     <p class="lvhint">示范关卡 1–5 · 通关解锁下一关</p>
+    <div class="lvrow" id="pzRow"></div>
+    <p class="lvhint">残局挑战 · 方块有限，破解盘面</p>
     <button class="btn-main" id="startBtn">无尽模式</button>
   </div>
 </div>
@@ -267,6 +269,17 @@ const LEVELS=[
   {name:'预填之地',goal:{type:'score',value:3000},gravity:520, garbageEvery:12,       mutClears:1,        mutPool:['wall','fog','sand','slow'],        prefill:1},
 ];
 
+/* ================= 残局模式：固定盘面 + 限定方块 =================
+   rows 自下而上；'.' 为空，字母为固定方块；par 为完美破解所需块数 */
+const PUZZLES=[
+  {name:'双行夹缝',rows:['###..#####','###..#####'],pieces:['O'],        goal:{type:'clearAll'},par:1},
+  {name:'四消礼花',rows:['####.#####','####.#####','####.#####','####.#####'],pieces:['I'],goal:{type:'clearAll'},par:1},
+  {name:'T字锁孔', rows:['#####.####','####...###'],pieces:['T'],        goal:{type:'clearAll'},par:1},
+  {name:'三连井',  rows:['###....###','###....###','###....###'],pieces:['I','I','I'],goal:{type:'lines',value:3},par:3},
+  {name:'双孔补天',rows:['###..#####','###..#####','#####..###','#####..###'],pieces:['O','O'],goal:{type:'clearAll'},par:2},
+  {name:'终局残阵',rows:['####.#####','####.#####','####.#####','####.#####','###..#####','###..#####'],pieces:['I','O'],goal:{type:'clearAll'},par:2},
+];
+
 let cell=28, dpr=1;
 function resize(){
   const w=$('boardCol').clientWidth-4, h=$('boardCol').clientHeight-4;
@@ -331,7 +344,7 @@ const UPGRADES=[
 ];
 
 /* ================= 游戏状态 ================= */
-let G=null, phase='menu', lastT=0, dropAcc=0, lockAcc=0, clearAcc=0, garbageDue=0, mutDue=0, curLevel=0;
+let G=null, phase='menu', lastT=0, dropAcc=0, lockAcc=0, clearAcc=0, garbageDue=0, mutDue=0, curLevel=0, mode='endless', puzzleIdx=-1;
 let particles=[], floats=[], shake=0, toastTimer=0;
 function readBest(key){try{return Number(localStorage.getItem(key)||0);}catch(e){return 0;}}
 function writeBest(key,val){try{localStorage.setItem(key,val);}catch(e){}}
@@ -345,7 +358,7 @@ function newGame(newSeed){
   else {rng=mulberry32(Number(seed));eventRng=mulberry32(Number(seed)^0x9e3779b9);}
   best=readBest('bm_best_'+seed);
   G={board:Array.from({length:ROWS},()=>Array(COLS).fill(null)),
-    current:null,queue:[],bag:[],hold:null,holdCharges:1,
+    current:null,queue:[],bag:[],fixedQueue:null,pz:null,hold:null,holdCharges:1,
     score:0,lines:0,level:1,pieces:0,combo:0,maxCombo:0,b2b:false,
     nextUpgrade:8,nextGarbage:10,nextMut:5,clearCount:0,boardMut:null,mutCount:0,repairMeter:0,lockResets:0,piecesSinceI:0,
     upLevels:{},mods:defaultMods(),
@@ -356,6 +369,7 @@ function newGame(newSeed){
 
 function fillQueue(){while(G.queue.length<6)G.queue.push(drawType());}
 function drawType(){
+  if(G.fixedQueue)return G.fixedQueue.length?G.fixedQueue.shift():'O';
   if(!G.bag.length){G.bag=[...TYPES];for(let i=G.bag.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[G.bag[i],G.bag[j]]=[G.bag[j],G.bag[i]];}}
   return G.bag.pop();
 }
@@ -413,6 +427,7 @@ function hardDrop(){
 function softDrop(){if(move(0,1)){G.score+=1;dropAcc=0;}updateHUD();}
 function holdPiece(){
   if(!G||phase!=='play'||!G.current||G.holdCharges<=0)return;
+  if(mode==='puzzle'){toast('残局模式无法持有');return;}
   const cur=G.current.type;
   if(G.hold){const t=G.hold;G.hold=cur;G.current={type:t,m:SHAPES[t].map(r=>r.slice()),x:3,y:0};resetPosition(G.current);
     if(collides(G.current.m,G.current.x,G.current.y))return endGame();
@@ -514,19 +529,25 @@ function startLevel(n){
 function levelComplete(){
   if(phase==='over')return;
   phase='levelclear';SFX.upgrade();
-  const done=Number(localStorage.getItem('bm_lv_done')||0);
-  if(curLevel>done){try{localStorage.setItem('bm_lv_done',String(curLevel));}catch(e){}}
-  refreshLvRow();
-  $('resultEyebrow').textContent='LEVEL CLEAR';
-  $('resultTitle').textContent=`第 ${curLevel} 关 · 完成`;
+  $('resultEyebrow').textContent=mode==='puzzle'?'PUZZLE SOLVED':'LEVEL CLEAR';
+  $('resultTitle').textContent=mode==='puzzle'?`残局 ${puzzleIdx+1} · 破解${G.pieces<=G.pz.par?' · 完美':''}`:`第 ${curLevel} 关 · 完成`;
   $('finalScore').textContent=G.score.toLocaleString();
   $('finalLines').textContent=G.lines;
   $('finalPieces').textContent=G.pieces;
   $('finalCombo').textContent=G.maxCombo;
-  $('nextBtn').classList.toggle('hidden',curLevel>=LEVELS.length);
+  $('nextBtn').classList.toggle('hidden',mode==='puzzle'?puzzleIdx+1>=PUZZLES.length:curLevel>=LEVELS.length);
   $('newSeedBtn').classList.add('hidden');
   $('resultOverlay').classList.remove('hidden');
   $('pauseOverlay').classList.add('hidden');$('upgradeOverlay').classList.add('hidden');
+  if(mode==='puzzle'){
+    const d=Number(localStorage.getItem('bm_pz_done')||0);
+    if(puzzleIdx+1>d){try{localStorage.setItem('bm_pz_done',String(puzzleIdx+1));}catch(e){}}
+    refreshPzRow();
+  }else{
+    const done=Number(localStorage.getItem('bm_lv_done')||0);
+    if(curLevel>done){try{localStorage.setItem('bm_lv_done',String(curLevel));}catch(e){}}
+    refreshLvRow();
+  }
   updateHUD();
 }
 function refreshLvRow(){
@@ -543,6 +564,34 @@ function refreshLvRow(){
     row.appendChild(b);
   });
 }
+function startPuzzle(i){
+  puzzleIdx=i;mode='puzzle';
+  startGame(String(900001+i));
+  const pz=PUZZLES[i];
+  G.fixedQueue=[...pz.pieces];G.pz=pz;G.goal={...pz.goal};
+  G.nextUpgrade=Infinity;G.nextGarbage=Infinity;G.nextMut=Infinity;
+  pz.rows.forEach((row,ri)=>{
+    const y=ROWS-1-ri;
+    for(let x=0;x<COLS;x++)if(row[x]!=='.')G.board[y][x]=row[x];
+  });
+  // newGame 已从随机袋预填队列并出场，重置为固定方块序列
+  G.queue=[];G.bag=[];fillQueue();G.current=null;spawn();
+  $('goalBar').classList.remove('hidden');
+  updateHUD();
+}
+function refreshPzRow(){
+  const done=Number(localStorage.getItem('bm_pz_done')||0);
+  const row=$('pzRow');row.innerHTML='';
+  PUZZLES.forEach((pz,i)=>{
+    const b=document.createElement('button');
+    b.className='lvchip';
+    b.textContent=i+1;
+    b.disabled=i>done;
+    b.title=pz.name;
+    b.onclick=()=>{initAudio();startPuzzle(i);};
+    row.appendChild(b);
+  });
+}
 
 function afterSequence(){
   if(garbageDue>0){
@@ -554,6 +603,11 @@ function afterSequence(){
     for(let i=0;i<count;i++)triggerBoardMutation();
   }
   if(phase==='over')return;
+  if(mode==='puzzle'&&G.goal&&!G.over){
+    const done=G.goal.type==='clearAll'?G.board.every(r=>r.every(c=>!c)):(G.goal.type==='lines'?G.lines>=G.goal.value:false);
+    if(done){levelComplete();return;}
+    if(!G.queue.length&&!G.current){endGame();return;}
+  }
   if(!G.current)spawn();
   updateHUD();
 }
@@ -645,10 +699,10 @@ function endGame(){
   $('finalLines').textContent=G.lines;
   $('finalPieces').textContent=G.pieces;
   $('finalCombo').textContent=G.maxCombo;
-  $('resultTitle').textContent=curLevel?`第 ${curLevel} 关 · 未达标`:'堆叠到顶';
-  $('resultEyebrow').textContent='RUN COMPLETE';
+  $('resultTitle').textContent=mode==='puzzle'?`残局 ${puzzleIdx+1} · 未破解`:curLevel?`第 ${curLevel} 关 · 未达标`:'堆叠到顶';
+  $('resultEyebrow').textContent=mode==='puzzle'?'PUZZLE FAILED':'RUN COMPLETE';
   $('nextBtn').classList.add('hidden');
-  $('newSeedBtn').classList.toggle('hidden',!!curLevel);
+  $('newSeedBtn').classList.toggle('hidden',mode!=='endless');
   $('resultOverlay').classList.remove('hidden');
   $('pauseOverlay').classList.add('hidden');$('upgradeOverlay').classList.add('hidden');
   updateHUD();
@@ -739,8 +793,8 @@ document.querySelectorAll('.ctrl').forEach(btn=>{
 $('pauseBtn').onclick=()=>togglePause();
 $('soundBtn').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'♪':'×';$('soundBtn').style.color=soundOn?'':'var(--danger)';};
 $('startBtn').onclick=()=>startGame();
-$('againBtn').onclick=()=>curLevel?startLevel(curLevel):startGame();
-$('nextBtn').onclick=()=>startLevel(Math.min(LEVELS.length,curLevel+1));
+$('againBtn').onclick=()=>mode==='puzzle'?startPuzzle(puzzleIdx):mode==='level'?startLevel(curLevel):startGame();
+$('nextBtn').onclick=()=>mode==='puzzle'?startPuzzle(Math.min(PUZZLES.length-1,puzzleIdx+1)):startLevel(Math.min(LEVELS.length,curLevel+1));
 $('newSeedBtn').onclick=()=>startGame(String(Math.floor(10000000+Math.random()*89999999)));
 $('resumeBtn').onclick=()=>resumeGame();
 $('quitBtn').onclick=()=>{if(G){G.score=0;endGame();}};
@@ -884,7 +938,7 @@ function updateHUD(){
   const fin=isFinite(G.nextMut);
   const rem=fin?Math.max(0,G.nextMut-G.clearCount):0;
   const prog=G.goal?(G.goal.type==='lines'?G.lines:G.score):0;
-  const key=[G.score,G.lines,G.level,best,G.combo,G.mods.shield,G.nextGarbage,G.boardMut?G.boardMut.id+(G.boardMut.col||''):'-',rem,prog].join('|');
+  const key=[G.score,G.lines,G.level,best,G.combo,G.mods.shield,G.nextGarbage,G.boardMut?G.boardMut.id+(G.boardMut.col||''):'-',rem,prog,G.fixedQueue?G.queue.length:0].join('|');
   if(key===lastHUD)return;lastHUD=key;
   $('score').textContent=G.score.toLocaleString();
   $('lines').textContent=G.lines;$('level').textContent=G.level;$('best').textContent=best.toLocaleString();
@@ -901,8 +955,13 @@ function updateHUD(){
     $('mutState').innerHTML=fin?`${rem} 次打击后变异`:'<span style="color:var(--faint)">本关无变异</span>';
   }
   if(G.goal){
-    $('goalText').textContent=G.goal.type==='lines'?`目标 · 消 ${G.goal.value} 行`:`目标 · 达 ${G.goal.value.toLocaleString()} 分`;
-    $('goalProg').innerHTML=`<b>${prog.toLocaleString()}</b> / ${G.goal.value.toLocaleString()}`;
+    if(mode==='puzzle'){
+      $('goalText').textContent=G.goal.type==='clearAll'?'目标 · 清空全部方块':`目标 · 消 ${G.goal.value} 行`;
+      $('goalProg').innerHTML=`已用 <b>${G.pieces}</b> / par ${G.pz.par}${G.pieces<=G.pz.par?' · 可完美':''}`;
+    }else{
+      $('goalText').textContent=G.goal.type==='lines'?`目标 · 消 ${G.goal.value} 行`:`目标 · 达 ${G.goal.value.toLocaleString()} 分`;
+      $('goalProg').innerHTML=`<b>${prog.toLocaleString()}</b> / ${G.goal.value.toLocaleString()}`;
+    }
   }else $('goalBar').classList.add('hidden');
   $('seedLabel').textContent='#'+seed;$('startSeed').textContent='#'+seed;$('startBest').textContent=best.toLocaleString();
 }
@@ -916,7 +975,7 @@ function loop(t){
 // 初始化菜单背景
 seed=dailySeed();best=readBest('bm_best_'+seed);
 $('seedLabel').textContent='#'+seed;$('startSeed').textContent='#'+seed;$('startBest').textContent=best.toLocaleString();
-resize();updateHUD();refreshLvRow();requestAnimationFrame(t=>{lastT=t;requestAnimationFrame(loop);});
+resize();updateHUD();refreshLvRow();refreshPzRow();requestAnimationFrame(t=>{lastT=t;requestAnimationFrame(loop);});
 </script>
 </body>
 </html>
