@@ -134,6 +134,19 @@ button:active{transform:translateY(1px)}
 .ach-item .ic{font-size:20px}
 .ach-item b{display:block;font-size:13px}
 .ach-item small{color:var(--faint);font-size:11px}
+.purify-btn{margin-top:6px;width:100%;padding:6px 8px;border-radius:8px;border:1px solid #3a5c8a;
+  background:#16263a;color:#8fc7ff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:4px}
+.purify-btn small{font-size:9px;color:var(--faint);border:1px solid var(--line);border-radius:4px;padding:0 3px}
+.purify-btn:active{background:#1d3550}
+.unlock-item{display:flex;align-items:center;gap:10px;text-align:left;background:var(--surface);
+  border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--muted)}
+.unlock-item.on{border-color:#3a5c8a;color:var(--text)}
+.unlock-item.off{opacity:.5}
+.unlock-item .tag{font-size:9px;font-weight:700;padding:2px 6px;border-radius:999px;border:1px solid var(--line);color:var(--faint);white-space:nowrap}
+.unlock-item.on .tag{border-color:#3a5c8a;color:#8fc7ff}
+.unlock-item b{display:block;font-size:12px}
+.unlock-item small{color:var(--faint);font-size:10px}
+.unlock-head{font-size:10px;letter-spacing:1.5px;color:var(--faint);margin:16px 0 6px;text-align:left;max-width:350px;margin-left:auto;margin-right:auto}
 </style>
 </head>
 <body>
@@ -163,7 +176,10 @@ button:active{transform:translateY(1px)}
         <div><b id="garbageIn">10</b> 行后上升</div>
         <div>护盾 <span id="shieldCount">0</span> 层</div>
       </section>
-      <section class="panel pressure"><h3>棋盘变异</h3><div id="mutState">—</div></section>
+      <section class="panel pressure"><h3>棋盘变异</h3>
+        <div id="mutState">—</div>
+        <button class="purify-btn hidden" id="purifyBtn">净化 ×<span id="purifyCount">0</span><small>Q</small></button>
+      </section>
       <section class="panel" id="buildPanel"><h3>已获得突变</h3><div id="buildList"><div class="build-empty">每 8 行选择一次强化<br>构筑你的消行规则</div></div></section>
     </aside>
   </main>
@@ -176,7 +192,7 @@ button:active{transform:translateY(1px)}
     <button class="ctrl" data-act="down">↓<small>长按硬降</small></button>
     <button class="ctrl primary" data-act="drop">⤓<small>硬降</small></button>
   </div>
-  <div class="keyhint">← → 移动 · ↑ 旋转 · ↓ 软降（长按硬降） · 空格硬降 · C 持有 · 触屏：点方块变形 / 左右滑移动 / 下滑硬降</div>
+  <div class="keyhint">← → 移动 · ↑ 旋转 · ↓ 软降（长按硬降） · 空格硬降 · C 持有 · Q 净化 · 触屏：点方块变形 / 左右滑移动 / 下滑硬降</div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -216,12 +232,14 @@ button:active{transform:translateY(1px)}
     <h1 style="font-size:30px">玩法说明</h1>
     <div class="how">
       <b>核心循环</b>：消行 → 每 8 行三选一强化 → 构筑流派<br>
-      <b>棋盘变异</b>：消行积攒打击，每 5 次改变棋盘：<br>窄墙封路 / 钉板顶升 / 流沙沉降 / 时滞减速（得分×1.2）<br>
+      <b>棋盘变异</b>：消行积攒打击，每 5 次改变棋盘：<br>窄墙封路 / 钉板顶升 / 流沙沉降 / 时滞减速（得分×1.2）/ 黄金时刻（×1.5，需解锁）<br>
+      <b>净化</b>：选「净化」卡获得充能，按 Q 或点变异面板清除当前变异并结算得分<br>
       <b>腐蚀压力</b>：每 N 行整行上升一格；护盾抵消后触发屏障反击<br>
       <b>构筑协同</b>：护盾抵消后 3 次消行得分+30% · 保底 I 四消倍率+0.5 · B2B 期间连击×1.5<br>
-      <b>键盘</b>：←→ 移动 · ↑ 旋转 · Z 反转 · ↓ 软降（长按直接硬降） · 空格硬降 · C 持有<br>
+      <b>键盘</b>：←→ 移动 · ↑ 旋转 · Z 反转 · ↓ 软降（长按直接硬降） · 空格硬降 · C 持有 · Q 净化<br>
       <b>触屏</b>：点方块变形 · 左右滑移动 · 下滑快速下落<br>
-      <b>模式</b>：无尽冲分 / 10 个示范关 / 残局拼图（par 为最少块数）
+      <b>模式</b>：无尽冲分 / 10 个示范关 / 残局拼图（par 为最少块数）<br>
+      <b>内容解锁</b>：达成条件永久解锁新卡与新变异，见「成就」页
     </div>
     <button class="btn-main" id="infoClose">知道了</button>
   </div>
@@ -241,6 +259,8 @@ button:active{transform:translateY(1px)}
     <div class="eyebrow">ACHIEVEMENTS</div>
     <h1 style="font-size:30px">成就</h1>
     <div class="ach-grid" id="achGrid"></div>
+    <div class="unlock-head">内容解锁 · 达成条件永久解锁</div>
+    <div class="ach-grid" id="unlockGrid"></div>
     <button class="btn-main" id="achClose">返回</button>
   </div>
 </div>
@@ -314,12 +334,14 @@ const SHAPES={
 };
 const TYPES=Object.keys(SHAPES);
 
-/* 棋盘变异事件：打击计数触发，改变棋盘本身而非方块。weight 为无尽模式加权抽选 */
+/* 棋盘变异事件：打击计数触发，改变棋盘本身而非方块。weight 为无尽模式加权抽选
+   unlock 指定的变异需在 meta 解锁后才进入抽取池 */
 const BOARD_MUTS=[
   {id:'wall',name:'窄墙',bad:true,weight:2},
   {id:'pins',name:'钉板',bad:true,weight:2},
   {id:'sand',name:'流沙',bad:false,weight:3},
   {id:'slow',name:'时滞',bad:false,weight:3},
+  {id:'gold',name:'黄金时刻',bad:false,weight:2,unlock:'gold'},
 ];
 
 /* ================= 关卡参数管道 =================
@@ -472,7 +494,47 @@ const UPGRADES=[
    next:lv=>`预览 ${3+lv} → ${4+lv} 个`,apply:g=>g.mods.preview++},
   {id:'clear2',name:'紧急维修',rarity:'稀有',max:3,desc:()=>`立即移除最底部 2 行，为堆叠争取空间。`,
    next:lv=>`本局还可选择 ${3-lv} 次`,apply:g=>{removeBottomRows(g,2);}},
+  {id:'purify',name:'净化',rarity:'稀有',max:3,desc:()=>`获得 1 次净化充能：清除当前棋盘变异并结算得分（Q 键 / 点变异面板）。当前 ${G.mods.purify} 次。`,
+   next:()=>`净化充能 ${G.mods.purify} → ${G.mods.purify+1} 次`,apply:g=>g.mods.purify++},
+  {id:'affinity',name:'变异亲和',rarity:'稀有',max:3,unlock:'affinity',desc:lv=>`棋盘存在变异时消行得分 +25%（当前 +${lv*25}%）。与净化互斥：清掉就没有加成。`,
+   next:lv=>`变异期加成 +${lv*25}% → +${(lv+1)*25}%`,apply:g=>g.mods.affinity+=.25},
+  {id:'purifyPlus',name:'强化净化',rarity:'史诗',max:1,unlock:'purifyPlus',desc:()=>`净化之后，接下来 5 次消行得分 +40%。`,
+   next:()=>'净化后 5 次消行 ×1.4',apply:g=>{g.mods.purifyBoost=1;}},
 ];
+
+/* ================= Meta 解锁 =================
+   达成条件后永久解锁内容（存 localStorage 按需实时求值，条件单调不回退） */
+const UNLOCKS=[
+  {id:'purifyStart',kind:'增益',name:'净化储备',desc:'每局开局自带 1 次净化充能',
+   cond:'单局消除 20 行',test:()=>(readStats().maxLines||0)>=20},
+  {id:'affinity',kind:'卡牌',name:'变异亲和',desc:'变异存在期间消行得分 +25%',
+   cond:'累计完成 5 局',test:()=>(readStats().games||0)>=5},
+  {id:'gold',kind:'变异',name:'黄金时刻',desc:'正向变异：期间消行得分 ×1.5',
+   cond:'通过第 5 关',test:()=>Number(localStorage.getItem('bm_lv_done')||0)>=5},
+  {id:'purifyPlus',kind:'卡牌',name:'强化净化',desc:'净化后 5 次消行得分 +40%',
+   cond:'通过第 10 关',test:()=>Number(localStorage.getItem('bm_lv_done')||0)>=10},
+];
+function isUnlocked(id){
+  const u=UNLOCKS.find(x=>x.id===id);
+  if(!u)return true;
+  let v=false;try{v=u.test();}catch(e){v=false;}
+  return v;
+}
+function unlockedIds(){return UNLOCKS.filter(u=>{try{return u.test();}catch(e){return false;}}).map(u=>u.id);}
+/* 解锁态变化时提示（新解锁立即 toast；首次运行只记录基线不弹窗） */
+function checkUnlocks(){
+  const now=unlockedIds();
+  let raw=null;try{raw=localStorage.getItem('bm_unlocked');}catch(e){}
+  if(raw===null){try{localStorage.setItem('bm_unlocked',JSON.stringify(now));}catch(e){}return;}
+  let prev=[];try{prev=JSON.parse(raw||'[]');}catch(e){}
+  const fresh=now.filter(id=>!prev.includes(id));
+  if(!fresh.length)return;
+  try{localStorage.setItem('bm_unlocked',JSON.stringify(now));}catch(e){}
+  fresh.forEach((id,i)=>{
+    const u=UNLOCKS.find(x=>x.id===id);
+    if(u)setTimeout(()=>toast(`内容解锁 · ${u.name}`),700+i*900);
+  });
+}
 
 /* ================= 成就 ================= */
 const ACHIEVES=[
@@ -506,7 +568,9 @@ function recordRun(){
   s.games=(s.games||0)+1;s.lines=(s.lines||0)+G.lines;s.pieces=(s.pieces||0)+G.pieces;
   s.tetrises=(s.tetrises||0)+(G.tetrisCount||0);s.b2bs=(s.b2bs||0)+(G.b2bCount||0);
   s.maxCombo=Math.max(s.maxCombo||0,G.maxCombo);
+  s.maxLines=Math.max(s.maxLines||0,G.lines);
   try{localStorage.setItem('bm_stats',JSON.stringify(s));}catch(e){}
+  checkUnlocks();
 }
 function renderStats(){
   const s=readStats();
@@ -520,6 +584,10 @@ function renderAch(){
     const on=got.includes(a.id);
     return `<div class="ach-item ${on?'got':'off'}"><span class="ic">${a.icon}</span><div><b>${a.name}</b><small>${a.desc}</small></div></div>`;
   }).join('');
+  $('unlockGrid').innerHTML=UNLOCKS.map(u=>{
+    const on=isUnlocked(u.id);
+    return `<div class="unlock-item ${on?'on':'off'}"><span class="tag">${u.kind}</span><div><b>${u.name}</b><small>${u.desc} · ${on?'已解锁':'条件：'+u.cond}</small></div></div>`;
+  }).join('');
 }
 
 /* ================= 游戏状态 ================= */
@@ -530,7 +598,8 @@ function writeBest(key,val){try{localStorage.setItem(key,val);}catch(e){}}
 let best=0;
 
 function defaultMods(){return{gravityMul:1,scoreMul:0,tetrisMul:0,comboMul:0,b2bBonus:0,shield:0,
-  repairNeed:18,repairLevel:0,preview:3,iEvery:0,holdMax:1,lockDelay:500,hardMul:1};}
+  repairNeed:18,repairLevel:0,preview:3,iEvery:0,holdMax:1,lockDelay:500,hardMul:1,
+  purify:0,affinity:0,purifyBoost:0};}
 
 function newGame(newSeed){
   if(newSeed){seed=newSeed;rng=mulberry32(Number(seed));eventRng=mulberry32(Number(seed)^0x9e3779b9);}
@@ -542,7 +611,9 @@ function newGame(newSeed){
     nextUpgrade:8,nextGarbage:10,nextMut:5,clearCount:0,boardMut:null,mutCount:0,repairMeter:0,lockResets:0,piecesSinceI:0,
     upLevels:{},mods:defaultMods(),
     pendingUpgrades:0,clearRows:[],over:false,
-    timeLeft:0,shieldBuff:0,supplyIQueued:false,suppliedLock:false,tetrisCount:0,b2bCount:0,statsDone:false};
+    timeLeft:0,shieldBuff:0,supplyIQueued:false,suppliedLock:false,tetrisCount:0,b2bCount:0,statsDone:false,
+    purifyBuff:0};
+  if(isUnlocked('purifyStart'))G.mods.purify++;
   garbageDue=0;mutDue=0;particles=[];floats=[];shake=0;
   fillQueue();spawn();updateHUD();updateBuild();
 }
@@ -606,6 +677,22 @@ function hardDrop(){
   shake=Math.max(shake,G.mods.hardMul>1?4:2);SFX.drop();lockPiece();updateHUD();
 }
 function softDrop(){if(move(0,1)){G.score+=1;dropAcc=0;}updateHUD();}
+/* 净化：消耗 1 次充能清除当前棋盘变异并结算得分；强化净化给 5 次消行增益 */
+function usePurify(){
+  if(!G||phase!=='play')return;
+  if(G.mods.purify<=0){toast('没有净化充能 · 强化时选择「净化」');return;}
+  if(!G.boardMut){toast('当前没有棋盘变异');return;}
+  const mut=BOARD_MUTS.find(m=>m.id===G.boardMut.id);
+  G.mods.purify--;
+  G.boardMut=null;
+  const gain=mut&&mut.bad?260*G.level:120*G.level;
+  G.score+=gain;
+  if(G.mods.purifyBoost)G.purifyBuff=5;
+  floats.push({text:`净化 +${gain}`,x:5,y:8,life:1.2,color:'#8fc7ff'});
+  toast(`${mut?mut.name:'变异'} 已净化${G.purifyBuff>0?' · 5 次消行 +40%':''}`);
+  SFX.upgrade();
+  updateHUD();
+}
 function holdPiece(){
   if(!G||phase!=='play'||!G.current||G.holdCharges<=0)return;
   if(mode==='puzzle'){toast('残局模式无法持有');return;}
@@ -659,10 +746,13 @@ function finishClear(){
   let supplyBonus=0;
   if(n===4&&G.suppliedLock){tetrisMul+=0.5;supplyBonus=1;}
   G.suppliedLock=false;
-  // 时滞期间消行得分 ×1.2；屏障反击 buff ×1.3
+  // 时滞 ×1.2 / 黄金时刻 ×1.5；屏障反击 ×1.3；变异亲和；强化净化
   let buffMul=1;
   if(G.boardMut&&G.boardMut.id==='slow')buffMul*=1.2;
+  if(G.boardMut&&G.boardMut.id==='gold')buffMul*=1.5;
   if(G.shieldBuff>0){buffMul*=1.3;G.shieldBuff--;}
+  if(G.boardMut&&G.mods.affinity>0)buffMul*=(1+G.mods.affinity);
+  if(G.purifyBuff>0){buffMul*=1.4;G.purifyBuff--;}
   const gained=Math.floor((base*lv*tetrisMul*b2bMul+comboBonus)*(1+G.mods.scoreMul)*buffMul);
   G.score+=gained;G.lines+=n;G.level=1+Math.floor(G.lines/10);
   floats.push({text:`+${gained}`,x:5,y:8,life:1.1,color:n===4?'#c7f36b':'#edf3f7'});
@@ -958,10 +1048,13 @@ function settleColumns(){
 function triggerBoardMutation(forceId,forceCol){
   tut('mut','棋盘变异会改变棋盘本身 · 消行会刷新它');
   const prev=G.boardMut;
-  let pool=BOARD_MUTS.filter(m=>!prev||m.id!==prev.id);
+  let pool=BOARD_MUTS.filter(m=>!prev||m.id!==prev.id).filter(m=>!m.unlock||isUnlocked(m.unlock));
   if(G.cfg&&G.cfg.mutPool&&G.cfg.mutPool.length)pool=pool.filter(m=>G.cfg.mutPool.includes(m.id));
   let m;
-  if(forceId)m=BOARD_MUTS.find(x=>x.id===forceId);
+  if(forceId){
+    const f=BOARD_MUTS.find(x=>x.id===forceId);
+    if(f&&(!f.unlock||isUnlocked(f.unlock)))m=f;
+  }
   else if(G.cfg&&G.cfg.mutPool&&G.cfg.mutPool.length)m=pool[Math.floor(eventRng()*pool.length)]||null;
   else{
     const total=pool.reduce((s,x)=>s+x.weight,0);
@@ -1033,7 +1126,7 @@ function showUpgrade(){
   phase='upgrade';
   tut('up','每 8 行三选一强化 · 卡片可叠加成流派');
   const lvOf=id=>G.upLevels[id]||0;
-  const pool=UPGRADES.filter(u=>lvOf(u.id)<u.max);
+  const pool=UPGRADES.filter(u=>lvOf(u.id)<u.max&&(!u.unlock||isUnlocked(u.unlock)));
   const choices=[];
   // 简单无放回随机；保证三项不同，不足三项时允许空槽（实际池远大于3）
   while(choices.length<3&&pool.length){
@@ -1091,6 +1184,7 @@ addEventListener('keydown',e=>{
     case'KeyZ':rotate(-1);break;
     case'Space':hardDrop();break;
     case'KeyC':case'ShiftLeft':holdPiece();break;
+    case'KeyQ':usePurify();break;
   }
 });
 addEventListener('keyup',e=>{
@@ -1274,6 +1368,14 @@ function draw(){
     }
     ctx.fillStyle='rgba(244,184,96,.6)';ctx.fillRect(wx,0,2,h);ctx.fillRect(wx+cell-2,0,2,h);
   }
+  if(G&&G.boardMut&&G.boardMut.id==='gold'){
+    const pulse=Math.sin(performance.now()/260)*.18+.42;
+    ctx.save();
+    ctx.strokeStyle=`rgba(244,205,96,${pulse})`;ctx.lineWidth=2.5;
+    ctx.strokeRect(1.5,1.5,w-3,h-3);
+    ctx.fillStyle=`rgba(244,205,96,${pulse*.09})`;ctx.fillRect(0,0,w,h);
+    ctx.restore();
+  }
   if(G){
     for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(G.board[y][x]){
       const flashing=G.clearRows.includes(y);
@@ -1332,13 +1434,22 @@ function updateHUD(){
   const bm=G.boardMut;
   if(bm){
     const info=BOARD_MUTS.find(m=>m.id===bm.id);
-    const color=bm.id==='sand'||bm.id==='slow'?'var(--accent)':'var(--warn)';
+    const color=info&&info.bad?'var(--warn)':'var(--accent)';
     const side=bm.id==='wall'?(bm.col===0?'左侧':'右侧')+' · ':'';
-    const note=bm.id==='slow'?' · 得分×1.2':'';
+    const note=bm.id==='slow'?' · 得分×1.2':(bm.id==='gold'?' · 得分×1.5':'');
     const remTxt=fin?` · 剩 ${rem} 次`:' · 常驻';
-    $('mutState').innerHTML=`<b style="color:${color}">${side}${info.name}</b>${note}${remTxt}`;
+    $('mutState').innerHTML=`<b style="color:${color}">${side}${info?info.name:'变异'}</b>${note}${remTxt}`;
   }else{
     $('mutState').innerHTML=fin?`${rem} 次打击后变异`:'<span style="color:var(--faint)">本关无变异</span>';
+  }
+  const pb=$('purifyBtn');
+  if(pb){
+    const show=G.mods.purify>0;
+    pb.classList.toggle('hidden',!show);
+    if(show){
+      $('purifyCount').textContent=G.mods.purify;
+      pb.style.opacity=G.boardMut?'1':'.45';
+    }
   }
   if(G.goal){
     if(mode==='puzzle'){
@@ -1373,6 +1484,7 @@ $('statsBtn').onclick=()=>{renderStats();$('statsOverlay').classList.remove('hid
 $('statsClose').onclick=()=>{$('statsOverlay').classList.add('hidden');};
 $('achBtn').onclick=()=>{renderAch();$('achOverlay').classList.remove('hidden');};
 $('achClose').onclick=()=>{$('achOverlay').classList.add('hidden');};
+$('purifyBtn').onclick=()=>{initAudio();usePurify();};
 resize();updateHUD();refreshLvRow();refreshPzRow();requestAnimationFrame(t=>{lastT=t;requestAnimationFrame(loop);});
 </script>
 </body>
