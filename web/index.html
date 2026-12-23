@@ -123,6 +123,17 @@ button:active{transform:translateY(1px)}
 #goalBar{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #2b3b4a;
   background:var(--surface);border-radius:999px;padding:7px 16px;font-size:12px;color:var(--muted)}
 #goalBar b{color:var(--accent);font-variant-numeric:tabular-nums}
+.menu-row{display:flex;gap:8px;justify-content:center;margin:0 auto 16px;flex-wrap:wrap}
+.menu-row .btn-sub{margin-top:0}
+.lvchip.gen{border-color:var(--accent);color:var(--accent);background:transparent}
+.ach-grid{display:grid;grid-template-columns:1fr;gap:6px;max-width:350px;margin:0 auto 20px}
+.ach-item{display:flex;align-items:center;gap:10px;text-align:left;background:var(--surface);
+  border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--muted)}
+.ach-item.got{border-color:#3a5c46;color:var(--text)}
+.ach-item.off{opacity:.42;filter:grayscale(1)}
+.ach-item .ic{font-size:20px}
+.ach-item b{display:block;font-size:13px}
+.ach-item small{color:var(--faint);font-size:11px}
 </style>
 </head>
 <body>
@@ -174,7 +185,7 @@ button:active{transform:translateY(1px)}
   <div class="screen">
     <div class="eyebrow">ROGUELIKE × LINE CLEAR</div>
     <h1>方块突变</h1>
-    <p>消除行数，三选一获得突变。<br>每 10 行腐蚀行上升；打击（消行）直接积攒棋盘变异：<br>窄墙封路、迷雾遮底、钉板顶升、流沙填隙。<br>活得更久，凑出你的专属构筑。</p>
+    <p>消除行数，三选一获得突变。<br>每 10 行腐蚀行上升；打击（消行）直接积攒棋盘变异：<br>窄墙封路、钉板顶升、流沙填隙、时滞得分。<br>活得更久，凑出你的专属构筑。</p>
     <div class="start-stats">
       <div>今日种子<b id="startSeed">—</b></div>
       <div>本地最佳<b id="startBest">0</b></div>
@@ -186,10 +197,51 @@ button:active{transform:translateY(1px)}
       也可用屏幕下方按钮，支持按住左右移动
     </div>
     <div class="lvrow" id="lvRow"></div>
-    <p class="lvhint">示范关卡 1–5 · 通关解锁下一关</p>
+    <p class="lvhint">示范关卡 1–10 · 通关解锁下一关</p>
     <div class="lvrow" id="pzRow"></div>
-    <p class="lvhint">残局挑战 · 方块有限，破解盘面</p>
+    <p class="lvhint">残局挑战 · + 为生成今日题（自动验证可解）</p>
     <button class="btn-main" id="startBtn">无尽模式</button>
+    <button class="btn-sub" id="weekBtn">本周挑战</button>
+    <div class="menu-row">
+      <button class="btn-sub" id="infoBtn">玩法说明</button>
+      <button class="btn-sub" id="statsBtn">统计</button>
+      <button class="btn-sub" id="achBtn">成就</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="infoOverlay">
+  <div class="screen">
+    <div class="eyebrow">HOW TO PLAY</div>
+    <h1 style="font-size:30px">玩法说明</h1>
+    <div class="how">
+      <b>核心循环</b>：消行 → 每 8 行三选一强化 → 构筑流派<br>
+      <b>棋盘变异</b>：消行积攒打击，每 5 次改变棋盘：<br>窄墙封路 / 钉板顶升 / 流沙沉降 / 时滞减速（得分×1.2）<br>
+      <b>腐蚀压力</b>：每 N 行整行上升一格；护盾抵消后触发屏障反击<br>
+      <b>构筑协同</b>：护盾抵消后 3 次消行得分+30% · 保底 I 四消倍率+0.5 · B2B 期间连击×1.5<br>
+      <b>键盘</b>：←→ 移动 · ↑ 旋转 · Z 反转 · ↓ 软降 · 空格硬降 · C 持有<br>
+      <b>触屏</b>：点方块变形 · 左右滑移动 · 下滑快速下落<br>
+      <b>模式</b>：无尽冲分 / 10 个示范关 / 残局拼图（par 为最少块数）
+    </div>
+    <button class="btn-main" id="infoClose">知道了</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="statsOverlay">
+  <div class="screen">
+    <div class="eyebrow">STATISTICS</div>
+    <h1 style="font-size:30px">统计</h1>
+    <div class="result-grid" id="statsGrid" style="grid-template-columns:repeat(2,1fr)"></div>
+    <button class="btn-main" id="statsClose">返回</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="achOverlay">
+  <div class="screen">
+    <div class="eyebrow">ACHIEVEMENTS</div>
+    <h1 style="font-size:30px">成就</h1>
+    <div class="ach-grid" id="achGrid"></div>
+    <button class="btn-main" id="achClose">返回</button>
   </div>
 </div>
 
@@ -236,6 +288,15 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const pad=n=>String(n).padStart(2,'0');
 
 function dailySeed(){const d=new Date();return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}`;}
+function weeklySeed(){
+  const d=new Date();
+  const target=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate());
+  const dayNr=(d.getUTCDay()+6)%7;
+  const thursday=new Date(target+(3-dayNr)*864e5);
+  const yearStart=new Date(Date.UTC(thursday.getUTCFullYear(),0,1));
+  const week=1+Math.round((thursday-yearStart)/(7*864e5));
+  return thursday.getUTCFullYear()*100+week;
+}
 let seed=dailySeed();
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 let rng=mulberry32(Number(seed));
@@ -253,22 +314,29 @@ const SHAPES={
 };
 const TYPES=Object.keys(SHAPES);
 
-/* 棋盘变异事件：每 12 行触发一次，改变棋盘本身而非方块 */
+/* 棋盘变异事件：打击计数触发，改变棋盘本身而非方块。weight 为无尽模式加权抽选 */
 const BOARD_MUTS=[
-  {id:'wall',name:'窄墙',bad:true},
-  {id:'fog',name:'迷雾',bad:true},
-  {id:'pins',name:'钉板',bad:true},
-  {id:'sand',name:'流沙',bad:false},
-  {id:'slow',name:'时滞',bad:false},
+  {id:'wall',name:'窄墙',bad:true,weight:2},
+  {id:'pins',name:'钉板',bad:true,weight:2},
+  {id:'sand',name:'流沙',bad:false,weight:3},
+  {id:'slow',name:'时滞',bad:false,weight:3},
 ];
 
-/* ================= 关卡参数管道 ================= */
+/* ================= 关卡参数管道 =================
+   goal: lines/score/time（time=timeLimit 秒内 score≥value）
+   prefill: 随机腐蚀行数；prefillGrid: 自下而上的固定开局残阵（'.'空，其余灰块）
+   mutPool: 变异池；mutClears 为 Infinity 时不触发变异（开局激活的变异即常驻） */
 const LEVELS=[
   {name:'热身',    goal:{type:'lines',value:8},   gravity:900, garbageEvery:Infinity, mutClears:Infinity, mutPool:[],                                  prefill:0},
   {name:'腐蚀初现',goal:{type:'score',value:2500}, gravity:780, garbageEvery:14,       mutClears:Infinity, mutPool:[],                                  prefill:0},
   {name:'温和变异',goal:{type:'lines',value:15},  gravity:680, garbageEvery:12,       mutClears:3,        mutPool:['slow','sand'],                     prefill:0},
-  {name:'敌意棋盘',goal:{type:'lines',value:16},  gravity:600, garbageEvery:10,       mutClears:3,        mutPool:['wall','fog','pins'],               prefill:0},
-  {name:'预填之地',goal:{type:'score',value:3000},gravity:520, garbageEvery:12,       mutClears:1,        mutPool:['wall','fog','sand','slow'],        prefill:1},
+  {name:'敌意棋盘',goal:{type:'lines',value:16},  gravity:600, garbageEvery:10,       mutClears:3,        mutPool:['wall','pins'],                     prefill:0},
+  {name:'预填之地',goal:{type:'score',value:3000},gravity:520, garbageEvery:12,       mutClears:1,        mutPool:['wall','sand','slow'],              prefill:1},
+  {name:'限时挑战',goal:{type:'time',value:4000}, gravity:600, garbageEvery:12,       mutClears:Infinity, mutPool:[],                                  prefill:0, timeLimit:120},
+  {name:'开局残阵',goal:{type:'lines',value:12},  gravity:560, garbageEvery:10,       mutClears:3,        mutPool:['wall','pins'],                     prefill:0, prefillGrid:['####.#####','####..####','###..#####']},
+  {name:'流沙领地',goal:{type:'lines',value:16},  gravity:520, garbageEvery:10,       mutClears:Infinity, mutPool:[],                                  prefill:0, startMut:'sand'},
+  {name:'极速领域',goal:{type:'score',value:4500},gravity:380, garbageEvery:14,       mutClears:Infinity, mutPool:[],                                  prefill:0},
+  {name:'终局审判',goal:{type:'lines',value:18},  gravity:450, garbageEvery:8,        mutClears:2,        mutPool:['wall','pins','sand','slow'],       prefill:0, prefillGrid:['####.#####','###..#####']},
 ];
 
 /* ================= 残局模式：固定盘面 + 限定方块 =================
@@ -280,7 +348,68 @@ const PUZZLES=[
   {name:'三连井',  rows:['###....###','###....###','###....###'],pieces:['I','I','I'],goal:{type:'lines',value:3},par:3},
   {name:'双孔补天',rows:['###..#####','###..#####','#####..###','#####..###'],pieces:['O','O'],goal:{type:'clearAll'},par:2},
   {name:'终局残阵',rows:['####.#####','####.#####','####.#####','####.#####','###..#####','###..#####'],pieces:['I','O'],goal:{type:'clearAll'},par:2},
+  {name:'J字深井', rows:['GGGGG.GGGG','GGGGG.GGGG','GGGGG..GGG'],pieces:['J'],goal:{type:'clearAll'},par:1},
+  {name:'L字天窗', rows:['GGGG.GGGGG','GGGG...GGG'],pieces:['L'],goal:{type:'clearAll'},par:1},
+  {name:'IJ 长城', rows:['.GGGGGGGGG','.GGGGGGGGG','.GGGGGGGGG','.GGGGGGGGG','.GGGGGGGGG','.GGGGGGGGG','..GGGGGGGG'],pieces:['I','J'],goal:{type:'clearAll'},par:2},
+  {name:'JO 天梯', rows:['.GGGGGGGGG','.GGGGGGGGG','..GGGGGGGG','..GGGGGGGG','..GGGGGGGG'],pieces:['J','O'],goal:{type:'clearAll'},par:2},
+  {name:'IT 高塔', rows:['G.GGGGGGGG','G.GGGGGGGG','G.GGGGGGGG','G.GGGGGGGG','G.GGGGGGGG','...GGGGGGG'],pieces:['I','T'],goal:{type:'clearAll'},par:2},
+  {name:'IJI 三重奏',rows:['GG....GGGG','.GGGGGGGGG','.GGGGGGGGG','.GGGGGGGGG','.GGGGGGGGG','.GGGGGGGGG','.GGGGGGGGG','..GGGGGGGG'],pieces:['I','J','I'],goal:{type:'clearAll'},par:3},
 ];
+
+/* 残局求解器：枚举旋转×落点 DFS，返回 {used,path:[{t,rot,x}]} 或 null。
+   供自动出题与验证使用；rows 自下而上，'.' 为空 */
+function rotMat(m){const n=m.length;let r=Array.from({length:n},()=>Array(n).fill(0));
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)r[x][n-1-y]=m[y][x];return r;}
+function solvePuzzle(pz){
+  const rots={};
+  for(const t of new Set(pz.pieces)){
+    let m=SHAPES[t],arr=[m];
+    for(let i=1;i<4;i++){m=rotMat(m);arr.push(m);}
+    rots[t]=arr;
+  }
+  let best=null;
+  const b0=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  pz.rows.forEach((row,ri)=>{const y=ROWS-1-ri;
+    for(let x=0;x<COLS;x++)if(row[x]!=='.')b0[y][x]=row[x];});
+  const isClear=b=>b.every(r=>r.every(c=>!c));
+  function dfs(b,idx,used,path){
+    if(best&&used>=best.used)return;
+    if(isClear(b)){if(!best||used<best.used)best={used,path:[...path]};return;}
+    if(idx>=pz.pieces.length)return;
+    const t=pz.pieces[idx];
+    for(const m of rots[t]){
+      for(let x=-2;x<COLS;x++){
+        let y=-3,ok=true;
+        while(true){
+          let hit=false;
+          for(let yy=0;yy<m.length&&!hit;yy++)for(let xx=0;xx<m[yy].length;xx++){
+            if(!m[yy][xx])continue;
+            const bx=x+xx,by=y+yy+1;
+            if(bx<0||bx>=COLS||by>=ROWS||(by>=0&&b[by][bx]))hit=true;
+          }
+          if(hit)break;y++;
+          if(y>ROWS+3){ok=false;break;}
+        }
+        if(!ok)continue;
+        let valid=true;
+        for(let yy=0;yy<m.length&&valid;yy++)for(let xx=0;xx<m[yy].length;xx++){
+          if(!m[yy][xx])continue;
+          const bx=x+xx,by=y+yy;
+          if(bx<0||bx>=COLS||by<0||by>=ROWS||(by>=0&&b[by][bx])){valid=false;break;}
+        }
+        if(!valid)continue;
+        const nb=b.map(r=>r.slice());
+        m.forEach((row,yy)=>row.forEach((v,xx)=>{if(v&&nb[y+yy])nb[y+yy][x+xx]=t;}));
+        for(let yy=ROWS-1;yy>=0;yy--){
+          if(nb[yy].every(c=>c)){nb.splice(yy,1);nb.unshift(Array(COLS).fill(null));yy++;}
+        }
+        dfs(nb,idx+1,used+1,[...path,{t,rot:rots[t].indexOf(m),x}]);
+      }
+    }
+  }
+  dfs(b0,0,0,[]);
+  return best;
+}
 
 let cell=28, dpr=1;
 function resize(){
@@ -325,13 +454,13 @@ const UPGRADES=[
    next:lv=>`四消加成 +${lv*60}% → +${(lv+1)*60}%`,apply:g=>g.mods.tetrisMul+=.6},
   {id:'combo',name:'连击回路',rarity:'稀有',max:3,desc:lv=>`连击奖励 +100%（当前 +${lv*100}%）。连续消行时生效。`,
    next:lv=>`连击奖励 +${lv*100}% → +${(lv+1)*100}%`,apply:g=>g.mods.comboMul+=1},
-  {id:'b2b',name:'连续作战',rarity:'史诗',max:2,desc:lv=>`连续四消（B2B）倍率额外 +0.25，当前额外 +${lv*.25}。`,
+  {id:'b2b',name:'连续作战',rarity:'史诗',max:2,desc:lv=>`连续四消（B2B）倍率额外 +0.25，当前额外 +${lv*.25}。协同：B2B 期间连击奖励 ×1.5。`,
    next:lv=>`B2B 倍率 ${(1.5+lv*.25).toFixed(2)} → ${(1.5+(lv+1)*.25).toFixed(2)}`,apply:g=>g.mods.b2bBonus+=.25},
-  {id:'shield',name:'应急屏障',rarity:'普通',max:6,desc:lv=>`获得 1 层护盾，自动抵消一次腐蚀行上升。当前持有 ${G.mods.shield} 层。`,
+  {id:'shield',name:'应急屏障',rarity:'普通',max:6,desc:lv=>`获得 1 层护盾，自动抵消一次腐蚀行上升。当前持有 ${G.mods.shield} 层。协同：护盾抵消后，接下来 3 次消行得分 +30%（屏障反击）。`,
    next:()=>`护盾 ${G.mods.shield} → ${G.mods.shield+1} 层`,apply:g=>g.mods.shield++},
   {id:'repair',name:'底部修复',rarity:'稀有',max:3,desc:lv=>`每累计消除 ${Math.max(9,18-lv*3)} 行，自动移除最底部一行（不给分）。`,
    next:lv=>`修复需求 ${Math.max(9,18-lv*3)} → ${Math.max(9,18-(lv+1)*3)} 行`,apply:g=>{g.mods.repairLevel++;g.mods.repairNeed=Math.max(9,18-g.mods.repairLevel*3);}},
-  {id:'iSupply',name:'直线订单',rarity:'史诗',max:3,desc:lv=>`每 ${[7,5,4][lv]||4} 个方块，下一块必为 I 型。`,
+  {id:'iSupply',name:'直线订单',rarity:'史诗',max:3,desc:lv=>`每 ${[7,5,4][lv]||4} 个方块，下一块必为 I 型。协同：保底 I 完成四消时，该次倍率额外 +0.5。`,
    next:lv=>lv>=2?'已达最高等级':`I 型保底 ${[7,5,4][lv]} → ${[7,5,4][lv+1]} 块`,apply:g=>{const lv=g.upLevels.iSupply||0;g.mods.iEvery=[7,5,4][lv]||4;}},
   {id:'holdPlus',name:'备用持有槽',rarity:'稀有',max:1,desc:()=>`每个方块可持有交换的次数 +1（由 1 次变为 2 次）。`,
    next:()=>'持有次数 1 → 2 / 每块',apply:g=>g.mods.holdMax++},
@@ -344,6 +473,54 @@ const UPGRADES=[
   {id:'clear2',name:'紧急维修',rarity:'稀有',max:3,desc:()=>`立即移除最底部 2 行，为堆叠争取空间。`,
    next:lv=>`本局还可选择 ${3-lv} 次`,apply:g=>{removeBottomRows(g,2);}},
 ];
+
+/* ================= 成就 ================= */
+const ACHIEVES=[
+  {id:'t1',      name:'初试锋芒', icon:'💥', desc:'完成首次四消'},
+  {id:'b2b1',    name:'连击大师', icon:'🔥', desc:'达成 B2B 连续四消'},
+  {id:'combo5',  name:'行云流水', icon:'🌊', desc:'单局连击 ≥ 5'},
+  {id:'lines30', name:'30 行里程碑', icon:'📏', desc:'单局消除 30 行'},
+  {id:'score10k',name:'万分俱乐部', icon:'💎', desc:'单局得分 ≥ 10,000'},
+  {id:'lv5',     name:'示范关通关', icon:'🏁', desc:'通过全部 5 个示范关'},
+  {id:'lv10',    name:'终局审判', icon:'⚖️', desc:'通过第 10 关'},
+  {id:'pzall',   name:'残局大师', icon:'🧩', desc:'残局全部完美破解'},
+  {id:'gen1',    name:'生成论者', icon:'🎲', desc:'破解一道生成的残局'},
+];
+function achDone(){try{return JSON.parse(localStorage.getItem('bm_ach')||'[]');}catch(e){return [];}}
+function achieve(id){
+  let list;try{list=JSON.parse(localStorage.getItem('bm_ach')||'[]');}catch(e){list=[];}
+  if(list.includes(id))return;
+  list.push(id);
+  try{localStorage.setItem('bm_ach',JSON.stringify(list));}catch(e){}
+  const a=ACHIEVES.find(x=>x.id===id);
+  if(a)toast(`成就解锁 ${a.icon} ${a.name}`);
+  updateHUD();
+}
+
+/* ================= 统计聚合 ================= */
+function readStats(){try{return JSON.parse(localStorage.getItem('bm_stats')||'{}');}catch(e){return {};}}
+function recordRun(){
+  if(!G||G.statsDone)return;
+  G.statsDone=true;
+  const s=readStats();
+  s.games=(s.games||0)+1;s.lines=(s.lines||0)+G.lines;s.pieces=(s.pieces||0)+G.pieces;
+  s.tetrises=(s.tetrises||0)+(G.tetrisCount||0);s.b2bs=(s.b2bs||0)+(G.b2bCount||0);
+  s.maxCombo=Math.max(s.maxCombo||0,G.maxCombo);
+  try{localStorage.setItem('bm_stats',JSON.stringify(s));}catch(e){}
+}
+function renderStats(){
+  const s=readStats();
+  const items=[['总局数',s.games||0],['总消行',s.lines||0],['放置方块',s.pieces||0],
+    ['四消次数',s.tetrises||0],['B2B 次数',s.b2bs||0],['最高连击',s.maxCombo||0]];
+  $('statsGrid').innerHTML=items.map(([k,v])=>`<div class="result-cell"><span>${k}</span><b>${Number(v).toLocaleString()}</b></div>`).join('');
+}
+function renderAch(){
+  const got=achDone();
+  $('achGrid').innerHTML=ACHIEVES.map(a=>{
+    const on=got.includes(a.id);
+    return `<div class="ach-item ${on?'got':'off'}"><span class="ic">${a.icon}</span><div><b>${a.name}</b><small>${a.desc}</small></div></div>`;
+  }).join('');
+}
 
 /* ================= 游戏状态 ================= */
 let G=null, phase='menu', lastT=0, dropAcc=0, lockAcc=0, clearAcc=0, garbageDue=0, mutDue=0, curLevel=0, mode='endless', puzzleIdx=-1;
@@ -364,7 +541,8 @@ function newGame(newSeed){
     score:0,lines:0,level:1,pieces:0,combo:0,maxCombo:0,b2b:false,
     nextUpgrade:8,nextGarbage:10,nextMut:5,clearCount:0,boardMut:null,mutCount:0,repairMeter:0,lockResets:0,piecesSinceI:0,
     upLevels:{},mods:defaultMods(),
-    pendingUpgrades:0,clearRows:[],over:false};
+    pendingUpgrades:0,clearRows:[],over:false,
+    timeLeft:0,shieldBuff:0,supplyIQueued:false,suppliedLock:false,tetrisCount:0,b2bCount:0,statsDone:false};
   garbageDue=0;mutDue=0;particles=[];floats=[];shake=0;
   fillQueue();spawn();updateHUD();updateBuild();
 }
@@ -378,7 +556,7 @@ function drawType(){
 // 实际出场时计算 I 型保底，避免强化插入预生成队列后失效
 function takeNextType(){
   fillQueue();
-  if(G.mods.iEvery&&G.piecesSinceI+1>=G.mods.iEvery){G.piecesSinceI=0;return'I';}
+  if(G.mods.iEvery&&G.piecesSinceI+1>=G.mods.iEvery&&!G.supplyIQueued){G.piecesSinceI=0;G.supplyIQueued=true;return'I';}
   const t=G.queue.shift();
   if(t==='I')G.piecesSinceI=0;else G.piecesSinceI++;
   fillQueue();
@@ -387,6 +565,7 @@ function takeNextType(){
 function spawn(type){
   const t=type||takeNextType();
   G.current={type:t,m:SHAPES[t].map(r=>r.slice()),x:t==='O'?4:3,y:0};
+  if(!type&&G.supplyIQueued){G.current.supplyI=(t==='I');G.supplyIQueued=false;}
   G.holdCharges=G.mods.holdMax;G.lockResets=0;
   dropAcc=0;lockAcc=0;moveHold=0;moveRepeat=0;
   if(collides(G.current.m,G.current.x,G.current.y))endGame();
@@ -439,6 +618,7 @@ function holdPiece(){
 
 function lockPiece(){
   const p=G.current;if(!p)return;
+  G.suppliedLock=!!p.supplyI;
   let above=false;
   p.m.forEach((row,y)=>row.forEach((v,x)=>{if(v){const by=p.y+y,bx=p.x+x;
     if(by<0)above=true;else G.board[by][bx]=p.type;}}));
@@ -470,15 +650,32 @@ function finishClear(){
   let tetrisMul=1+(n===4?G.mods.tetrisMul:0);
   let b2bMul=1;
   if(n===4&&G.b2b)b2bMul=1.5+G.mods.b2bBonus;
+  const wasB2B=n===4&&G.b2b;
   if(n===4)G.b2b=true;else G.b2b=false;
   G.combo++;G.maxCombo=Math.max(G.maxCombo,G.combo);
-  const comboBonus=G.combo>1?50*(G.combo-1)*lv*(1+G.mods.comboMul):0;
-  const gained=Math.floor((base*lv*tetrisMul*b2bMul+comboBonus)*(1+G.mods.scoreMul));
+  let comboBonus=G.combo>1?50*(G.combo-1)*lv*(1+G.mods.comboMul):0;
+  if(b2bMul>1)comboBonus*=1.5; // 协同：B2B 期间连击奖励 ×1.5
+  // 协同：保底 I 四消倍率额外 +0.5
+  let supplyBonus=0;
+  if(n===4&&G.suppliedLock){tetrisMul+=0.5;supplyBonus=1;}
+  G.suppliedLock=false;
+  // 时滞期间消行得分 ×1.2；屏障反击 buff ×1.3
+  let buffMul=1;
+  if(G.boardMut&&G.boardMut.id==='slow')buffMul*=1.2;
+  if(G.shieldBuff>0){buffMul*=1.3;G.shieldBuff--;}
+  const gained=Math.floor((base*lv*tetrisMul*b2bMul+comboBonus)*(1+G.mods.scoreMul)*buffMul);
   G.score+=gained;G.lines+=n;G.level=1+Math.floor(G.lines/10);
   floats.push({text:`+${gained}`,x:5,y:8,life:1.1,color:n===4?'#c7f36b':'#edf3f7'});
   if(n===4){
     floats.push({text:b2bMul>1?'B2B TETRIS!':'TETRIS!',x:5,y:10,life:1.1,color:'#c7f36b'});
+    G.tetrisCount++;if(wasB2B)G.b2bCount++;
+    achieve('t1');
+    if(wasB2B)achieve('b2b1');
+    if(supplyBonus)floats.push({text:'协同 · 直线装填!',x:5,y:6,life:1.2,color:'#8fc7ff'});
   }
+  if(G.combo>=5)achieve('combo5');
+  if(G.lines>=30)achieve('lines30');
+  if(G.score>=10000)achieve('score10k');
   while(G.lines>=G.nextUpgrade){G.pendingUpgrades++;G.nextUpgrade+=8;}
   while(G.lines>=G.nextGarbage){garbageDue++;G.nextGarbage+=(G.cfg?G.cfg.garbageEvery:10);}
   if(G.clearRows.length>0){
@@ -495,7 +692,7 @@ function finishClear(){
   }
   if(G.goal){
     const prog=G.goal.type==='lines'?G.lines:G.score;
-    if(prog>=G.goal.value){G.clearRows=[];levelComplete();return;}
+    if(G.goal.type!=='time'&&prog>=G.goal.value){G.clearRows=[];levelComplete();return;}
   }
   G.clearRows=[];phase='play';
   updateHUD();
@@ -519,7 +716,15 @@ function prefillRows(n){
 function applyLevelConfig(cfg){
   G.cfg=cfg;G.goal={...cfg.goal};
   G.nextGarbage=cfg.garbageEvery;G.nextMut=cfg.mutClears;G.clearCount=0;
+  if(cfg.goal.type==='time')G.timeLeft=cfg.timeLimit;
   if(cfg.prefill)prefillRows(cfg.prefill);
+  if(cfg.prefillGrid){
+    cfg.prefillGrid.forEach((row,ri)=>{
+      const y=ROWS-1-ri;
+      for(let x=0;x<COLS;x++)if(row[x]!=='.')G.board[y][x]='G';
+    });
+  }
+  if(cfg.startMut)G.boardMut={id:cfg.startMut,rows:3};
   $('goalBar').classList.remove('hidden');
   updateHUD();
 }
@@ -528,11 +733,30 @@ function startLevel(n){
   startGame(String(Number(dailySeed())*100+n));
   applyLevelConfig(LEVELS[n-1]);
 }
+function puzzleStars(){
+  if(G.pieces<=G.pz.par)return G.pieces<=G.pz.pieces.length?3:2;
+  return 1;
+}
 function levelComplete(){
   if(phase==='over')return;
   phase='levelclear';SFX.upgrade();
+  recordRun();
   $('resultEyebrow').textContent=mode==='puzzle'?'PUZZLE SOLVED':'LEVEL CLEAR';
-  $('resultTitle').textContent=mode==='puzzle'?`残局 ${puzzleIdx+1} · 破解${G.pieces<=G.pz.par?' · 完美':''}`:`第 ${curLevel} 关 · 完成`;
+  if(mode==='puzzle'){
+    const stars=puzzleStars();
+    $('resultTitle').textContent=`残局 ${puzzleIdx+1} · 破解${'★'.repeat(stars)}${'☆'.repeat(3-stars)}${stars>=2?' · 完美':''}`;
+    let arr=[];try{arr=JSON.parse(localStorage.getItem('bm_pz_stars')||'[]');}catch(e){}
+    if((arr[puzzleIdx]||0)<stars){arr[puzzleIdx]=stars;try{localStorage.setItem('bm_pz_stars',JSON.stringify(arr));}catch(e){}}
+    if(stars>=2){
+      const allPerfect=PUZZLES.every((_,i)=>(arr[i]||0)>=2);
+      if(allPerfect)achieve('pzall');
+      if(G.pz.gen)achieve('gen1');
+    }
+  }else{
+    $('resultTitle').textContent=`第 ${curLevel} 关 · 完成`;
+    if(curLevel>=5)achieve('lv5');
+    if(curLevel>=10)achieve('lv10');
+  }
   $('finalScore').textContent=G.score.toLocaleString();
   $('finalLines').textContent=G.lines;
   $('finalPieces').textContent=G.pieces;
@@ -581,6 +805,10 @@ function startPuzzle(i){
   $('goalBar').classList.remove('hidden');
   updateHUD();
 }
+function pzStarsOf(i){
+  let arr=[];try{arr=JSON.parse(localStorage.getItem('bm_pz_stars')||'[]');}catch(e){}
+  return arr[i]||0;
+}
 function refreshPzRow(){
   const done=Number(localStorage.getItem('bm_pz_done')||0);
   const row=$('pzRow');row.innerHTML='';
@@ -589,10 +817,90 @@ function refreshPzRow(){
     b.className='lvchip';
     b.textContent=i+1;
     b.disabled=i>done;
-    b.title=pz.name;
+    const st=pzStarsOf(i);
+    b.title=`${pz.name} · ${st?'★'.repeat(st)+'☆'.repeat(3-st):'未破解'}${pz.gen?' · 生成':''}`;
     b.onclick=()=>{initAudio();startPuzzle(i);};
     row.appendChild(b);
   });
+  const gen=document.createElement('button');
+  gen.className='lvchip gen';
+  gen.textContent='+';
+  gen.title='生成今日残局（每日变化，自动验证可解）';
+  gen.onclick=()=>{initAudio();genPuzzle();};
+  row.appendChild(gen);
+}
+/* 段枚举：单块在空盘落定即成满行的全部形态（solvePuzzle 验证），供生成残局用 */
+function buildSegs(){
+  const segs=[];
+  for(const t of TYPES){
+    let m=SHAPES[t];const rots=[m];
+    for(let i=1;i<4;i++){m=rotMat(m);rots.push(m);}
+    rots.forEach(M=>{
+      for(let x=-2;x<COLS;x++){
+        let y=-3,bad=false;
+        while(true){
+          let hit=false;
+          for(let yy=0;yy<M.length&&!hit;yy++)for(let xx=0;xx<M[yy].length;xx++){
+            if(!M[yy][xx])continue;
+            const by=y+yy+1;
+            if(x+xx<0||x+xx>=COLS||by>=ROWS)hit=true;
+          }
+          if(hit)break;y++;
+          if(y>ROWS+3){bad=true;break;}
+        }
+        if(bad)continue;
+        let valid=true;const cells=[];
+        for(let yy=0;yy<M.length&&valid;yy++)for(let xx=0;xx<M[yy].length;xx++){
+          if(!M[yy][xx])continue;
+          const bx=x+xx,by=y+yy;
+          if(bx<0||bx>=COLS||by<0||by>=ROWS){valid=false;break;}
+          cells.push([bx,by]);
+        }
+        if(!valid)continue;
+        const k=Math.max(...cells.map(c=>ROWS-1-c[1]))+1;
+        if(k>4)continue;
+        const rows=[];let ok=true;
+        for(let ri=0;ri<k;ri++){
+          const yk=ROWS-1-ri;
+          let s='';
+          for(let cx=0;cx<COLS;cx++){
+            const occ=cells.some(p=>p[0]===cx&&p[1]===yk);
+            s+=occ?'.':'G';
+          }
+          if(!s.includes('.'))ok=false;
+          rows.push(s);
+        }
+        if(!ok)continue;
+        const pz={rows,pieces:[t],goal:{type:'clearAll'},par:1};
+        if(solvePuzzle(pz))segs.push({t,rows});
+      }
+    });
+  }
+  return segs;
+}
+/* 残局自动出题：段组合（两段）+ 求解器验证，种子取当日，同一天结果相同 */
+function genPuzzle(){
+  const segs=buildSegs();
+  const grng=mulberry32(Number(dailySeed())*977+13);
+  for(let attempt=0;attempt<300;attempt++){
+    const A=segs[Math.floor(grng()*segs.length)];
+    const B=segs[Math.floor(grng()*segs.length)];
+    if(!A||!B||A.t===B.t)continue;
+    const pz={name:`生成 ${dailySeed().slice(4)}·${A.t}${B.t}`,rows:[...A.rows,...B.rows],
+      pieces:[A.t,B.t],goal:{type:'clearAll'},par:2,gen:true};
+    const sol=solvePuzzle(pz);
+    if(sol&&sol.used===2){
+      PUZZLES.push(pz);
+      const idx=PUZZLES.length-1;
+      const doneN=Number(localStorage.getItem('bm_pz_done')||0);
+      if(idx>doneN){try{localStorage.setItem('bm_pz_done',String(idx));}catch(e){}}
+      refreshPzRow();
+      toast(`今日残局生成 · 最少 ${sol.used} 块破解`);
+      return pz;
+    }
+  }
+  toast('生成失败 · 换个日子再试');
+  return null;
 }
 
 function afterSequence(){
@@ -615,8 +923,10 @@ function afterSequence(){
 }
 
 function riseGarbage(){
+  tut('garb','腐蚀行上升 · 护盾可以抵消一次');
   if(G.mods.shield>0){
-    G.mods.shield--;toast('护盾抵消腐蚀行');SFX.shield();updateHUD();return;
+    G.mods.shield--;G.shieldBuff=3;
+    toast('护盾抵消腐蚀行 · 屏障反击：3 次消行得分+30%');SFX.shield();updateHUD();return;
   }
   if(G.board[0].some(Boolean)){endGame();return;}
   G.board.shift();
@@ -646,11 +956,18 @@ function settleColumns(){
   }
 }
 function triggerBoardMutation(forceId,forceCol){
+  tut('mut','棋盘变异会改变棋盘本身 · 消行会刷新它');
   const prev=G.boardMut;
   let pool=BOARD_MUTS.filter(m=>!prev||m.id!==prev.id);
   if(G.cfg&&G.cfg.mutPool&&G.cfg.mutPool.length)pool=pool.filter(m=>G.cfg.mutPool.includes(m.id));
-  if(forceId)pool=BOARD_MUTS.filter(m=>m.id===forceId);
-  const m=pool[Math.floor(eventRng()*pool.length)];
+  let m;
+  if(forceId)m=BOARD_MUTS.find(x=>x.id===forceId);
+  else if(G.cfg&&G.cfg.mutPool&&G.cfg.mutPool.length)m=pool[Math.floor(eventRng()*pool.length)]||null;
+  else{
+    const total=pool.reduce((s,x)=>s+x.weight,0);
+    let r=eventRng()*total;
+    m=pool.find(x=>(r-=x.weight)<0)||pool[pool.length-1];
+  }
   if(!m)return;
   G.boardMut=null;G.mutCount++;
   if(m.id==='wall'){
@@ -662,7 +979,7 @@ function triggerBoardMutation(forceId,forceCol){
     G.boardMut={id:m.id,rows:3};
   }
   floats.push({text:m.name,x:5,y:6,life:1.7,color:m.bad?'#f4b860':'#c7f36b'});
-  toast(`棋盘变异 · ${m.name}`);
+  toast(`棋盘变异 · ${m.name}${m.id==='slow'?'（消行得分×1.2）':''}`);
   SFX.mut();
   updateHUD();
 }
@@ -696,6 +1013,7 @@ function pinRise(){
 function endGame(){
   if(phase==='over')return;
   phase='over';G.over=true;SFX.over();
+  recordRun();
   if(G.score>best){best=G.score;writeBest('bm_best_'+seed,best);}
   $('finalScore').textContent=G.score.toLocaleString();
   $('finalLines').textContent=G.lines;
@@ -713,6 +1031,7 @@ function endGame(){
 /* ================= 三选一 ================= */
 function showUpgrade(){
   phase='upgrade';
+  tut('up','每 8 行三选一强化 · 卡片可叠加成流派');
   const lvOf=id=>G.upLevels[id]||0;
   const pool=UPGRADES.filter(u=>lvOf(u.id)<u.max);
   const choices=[];
@@ -877,6 +1196,12 @@ function update(dt){
     return;
   }
   if(phase!=='play'||!G.current)return;
+  // 限时关：倒计时与达标判定
+  if(G.goal&&G.goal.type==='time'){
+    G.timeLeft-=dt;
+    if(G.timeLeft<=0){endGame();return;}
+    if(G.score>=G.goal.value){levelComplete();return;}
+  }
   // 左右自动重复
   if(moveDir){
     moveHold+=dt;
@@ -903,6 +1228,16 @@ function updateParticles(dt){
 }
 function spawnParticle(x,y,c){for(let i=0;i<7;i++)particles.push({x,y,vx:(Math.random()-.5)*8,vy:-Math.random()*7-2,life:.45+Math.random()*.35,c,size:.12+Math.random()*.15});}
 function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1400);}
+/* 首局教学：每个要点只提示一次（localStorage 持久） */
+function tut(key,msg){
+  try{
+    const seen=JSON.parse(localStorage.getItem('bm_tut')||'{}');
+    if(seen[key])return;
+    seen[key]=1;
+    localStorage.setItem('bm_tut',JSON.stringify(seen));
+  }catch(e){return;}
+  setTimeout(()=>toast(msg),450);
+}
 
 /* ================= 绘制 ================= */
 function drawCell(c,x,y,size,color,alpha=1,ghost=false){
@@ -951,12 +1286,6 @@ function draw(){
       ctx.font=`800 ${Math.round(cell*.72)}px -apple-system,sans-serif`;ctx.textAlign='center';
       ctx.fillText(f.text,f.x*cell,f.y*cell);}
     ctx.globalAlpha=1;ctx.textAlign='left';
-    if(G.boardMut&&G.boardMut.id==='fog'){
-      const fy=(ROWS-G.boardMut.rows)*cell;
-      const grad=ctx.createLinearGradient(0,fy-cell*.8,0,h);
-      grad.addColorStop(0,'rgba(10,14,19,0)');grad.addColorStop(1,'rgba(10,14,19,.95)');
-      ctx.fillStyle=grad;ctx.fillRect(0,fy-cell*.8,w,h-fy+cell*.8);
-    }
   }
   ctx.restore();
 }
@@ -988,19 +1317,21 @@ function updateHUD(){
   const fin=isFinite(G.nextMut);
   const rem=fin?Math.max(0,G.nextMut-G.clearCount):0;
   const prog=G.goal?(G.goal.type==='lines'?G.lines:G.score):0;
-  const key=[G.score,G.lines,G.level,best,G.combo,G.mods.shield,G.nextGarbage,G.boardMut?G.boardMut.id+(G.boardMut.col||''):'-',rem,prog,G.fixedQueue?G.queue.length:0].join('|');
+  const key=[G.score,G.lines,G.level,best,G.combo,G.mods.shield,G.nextGarbage,G.boardMut?G.boardMut.id+(G.boardMut.col||''):'-',rem,prog,G.fixedQueue?G.queue.length:0,Math.ceil(G.timeLeft||0),G.shieldBuff,G.pendingUpgrades].join('|');
   if(key===lastHUD)return;lastHUD=key;
   $('score').textContent=G.score.toLocaleString();
   $('lines').textContent=G.lines;$('level').textContent=G.level;$('best').textContent=best.toLocaleString();
   $('comboTag').textContent=G.combo>=2?`${G.combo} 连击`:'';
-  $('shieldCount').textContent=G.mods.shield;
+  $('shieldCount').textContent=G.mods.shield+(G.shieldBuff>0?` (反击×${G.shieldBuff})`:'');
   $('garbageIn').textContent=isFinite(G.nextGarbage)?Math.max(0,G.nextGarbage-G.lines):'—';
   const bm=G.boardMut;
   if(bm){
     const info=BOARD_MUTS.find(m=>m.id===bm.id);
     const color=bm.id==='sand'||bm.id==='slow'?'var(--accent)':'var(--warn)';
     const side=bm.id==='wall'?(bm.col===0?'左侧':'右侧')+' · ':'';
-    $('mutState').innerHTML=`<b style="color:${color}">${side}${info.name}</b> · 剩 ${rem} 次`;
+    const note=bm.id==='slow'?' · 得分×1.2':'';
+    const remTxt=fin?` · 剩 ${rem} 次`:' · 常驻';
+    $('mutState').innerHTML=`<b style="color:${color}">${side}${info.name}</b>${note}${remTxt}`;
   }else{
     $('mutState').innerHTML=fin?`${rem} 次打击后变异`:'<span style="color:var(--faint)">本关无变异</span>';
   }
@@ -1008,6 +1339,10 @@ function updateHUD(){
     if(mode==='puzzle'){
       $('goalText').textContent=G.goal.type==='clearAll'?'目标 · 清空全部方块':`目标 · 消 ${G.goal.value} 行`;
       $('goalProg').innerHTML=`已用 <b>${G.pieces}</b> / par ${G.pz.par}${G.pieces<=G.pz.par?' · 可完美':''}`;
+    }else if(G.goal.type==='time'){
+      const tl=Math.max(0,Math.ceil(G.timeLeft));
+      $('goalText').textContent='目标 · 限时得分';
+      $('goalProg').innerHTML=`<b>${tl}s</b> · ${Math.min(G.score,G.goal.value).toLocaleString()} / ${G.goal.value.toLocaleString()}`;
     }else{
       $('goalText').textContent=G.goal.type==='lines'?`目标 · 消 ${G.goal.value} 行`:`目标 · 达 ${G.goal.value.toLocaleString()} 分`;
       $('goalProg').innerHTML=`<b>${prog.toLocaleString()}</b> / ${G.goal.value.toLocaleString()}`;
@@ -1025,6 +1360,14 @@ function loop(t){
 // 初始化菜单背景
 seed=dailySeed();best=readBest('bm_best_'+seed);
 $('seedLabel').textContent='#'+seed;$('startSeed').textContent='#'+seed;$('startBest').textContent=best.toLocaleString();
+$('weekBtn').textContent=`本周挑战 #${weeklySeed()}`;
+$('weekBtn').onclick=()=>{initAudio();startGame(String(weeklySeed()));};
+$('infoBtn').onclick=()=>{$('infoOverlay').classList.remove('hidden');};
+$('infoClose').onclick=()=>{$('infoOverlay').classList.add('hidden');};
+$('statsBtn').onclick=()=>{renderStats();$('statsOverlay').classList.remove('hidden');};
+$('statsClose').onclick=()=>{$('statsOverlay').classList.add('hidden');};
+$('achBtn').onclick=()=>{renderAch();$('achOverlay').classList.remove('hidden');};
+$('achClose').onclick=()=>{$('achOverlay').classList.add('hidden');};
 resize();updateHUD();refreshLvRow();refreshPzRow();requestAnimationFrame(t=>{lastT=t;requestAnimationFrame(loop);});
 </script>
 </body>
